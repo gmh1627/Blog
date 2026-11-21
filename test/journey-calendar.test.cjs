@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { exactDate, dateHeadingLinks, parseSummary, parseRailways, parseRailwayTable, parseFlights, transportEvents, buildCalendar } = require('../lib/journey-calendar.cjs');
+const { exactDate, dateHeadingLinks, parseSummary, parseHefeiVisits, parseRailways, parseRailwayTable, parseFlights, transportEvents, buildCalendar } = require('../lib/journey-calendar.cjs');
 const data = buildCalendar(path.resolve(__dirname, '..'));
 
 test('only exact valid dates are admitted', () => {
@@ -47,7 +47,7 @@ test('overnight arrival is visible on next day before sightseeing', () => {
 });
 
 test('all precise flights are present and articles are unique per day', () => {
-  assert.equal(data.summary.flights, 16);
+  assert.equal(data.summary.flights, 17);
   assert.ok(data.days['2026-08-31'].events.some((e) => e.code.endsWith('CA1845')));
   for (const day of Object.values(data.days)) {
     assert.equal(day.articles.length, new Set(day.articles.map((a) => a.url)).size);
@@ -152,7 +152,7 @@ test('new travelogues with explicit cities are discovered without a code registr
 
 test('flight clocks are read from the time column and order flights with trains', () => {
   const flights = parseFlights(articleText);
-  assert.equal(flights.length, 16);
+  assert.equal(flights.length, 17);
   assert.ok(flights.every((flight) => /^\d{2}:\d{2}-\d{2}:\d{2}$/.test(flight.time)));
   assert.equal(flights.find((flight) => flight.code.endsWith('MU5287')).time, '07:20-09:35');
   assert.equal(data.days['2026-04-19'].events[0].type, 'flight');
@@ -222,4 +222,33 @@ test('article railway dates and clocks override stale map data and admit new rou
   assert.deepEqual([records[0].date, records[0].time, records[0].note], ['2027-01-02', '09:00-13:00', '新备注']);
   assert.deepEqual([records[1].originCity, records[1].destinationCity], ['北京', '厦门']);
   assert.throws(() => parseRailwayTable(text.replace('|09:00-13:00|新备注|', '|09:00-13:00|')), /column count/);
+});
+
+test('Hefei visits retain activities and article links while omitting companions', () => {
+  const visits = parseHefeiVisits(fs.readFileSync(path.resolve(__dirname, '../source/_posts/合肥行迹.md'), 'utf8'));
+  assert.equal(visits.length, 38);
+  assert.equal(new Set(visits.map((event) => event.date)).size, 37);
+  assert.ok(visits.every((event) => event.city === '合肥' && !/舍友|课题组/.test(event.details)));
+  assert.equal(data.days['2022-08-21'].events.find((event) => event.city === '合肥').details, '淮河路、逍遥津摩天轮');
+  assert.ok(data.days['2025-01-17'].events.some((event) => event.details?.includes('贤鱼《我打不赢爱情》')));
+  assert.ok(data.days['2025-02-22'].events.some((event) => event.details?.includes('狒狒《拉拉家常》')));
+  assert.equal(data.days['2024-10-25'].events.filter((event) => event.city === '合肥').length, 2);
+  for (const date of new Set(visits.map((event) => event.date))) {
+    assert.ok(data.days[date].articles.some((article) => article.url === '/posts/9296/' && article.title === '合肥行迹'));
+  }
+});
+
+test('Hefei visits follow arrival from Heze and precede the return to Beijing', () => {
+  assert.deepEqual(dayOrder('2026-11-14'), ['K105:arrival', '菏泽', 'G3935:departure', '合肥']);
+  assert.deepEqual(dayOrder('2026-11-15'), ['合肥', 'K1036:departure']);
+  assert.ok(data.days['2026-11-15'].events[0].details.includes('300°C'));
+});
+
+test('November 21 airport train precedes the Dongying flight', () => {
+  const events = data.days['2026-11-21'].events;
+  assert.deepEqual(events.map((event) => event.code), ['G8851', '中国联航 KN5915']);
+  assert.deepEqual(events.map((event) => event.clock), ['07:31', '09:15']);
+  assert.equal(events[0].distance, 47);
+  assert.equal(events[1].distance, 469);
+  assert.equal(events[1].destinationCity, '东营');
 });

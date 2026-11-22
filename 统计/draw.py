@@ -41,8 +41,8 @@ TOP_MARGIN = 0.84
 
 CITY_DATA = {
     "years": ["大学前", "2022-2023", "2024", "2025", "2026"],
-    "new_cities": [20, 2, 21, 21, 33],
-    "cumulative_cities": [20, 22, 43, 64, 97],
+    "new_cities": [20, 2, 21, 21, 34],
+    "cumulative_cities": [20, 22, 43, 64, 98],
 }
 
 
@@ -230,22 +230,44 @@ def parse_distance(distance_text):
 
 def parse_yearly_transport_stats(markdown_text, marker):
     """Aggregate yearly trip counts and distance from a Markdown table."""
+    lines = extract_table_lines(markdown_text, marker)
+    headers = parse_markdown_row(lines[0])
+    normalized_headers = [
+        re.sub(r"\s+", "", header).replace("（", "(").replace("）", ")").lower()
+        for header in headers
+    ]
+    date_header = "日期" if "日期" in normalized_headers else "时间"
+    if date_header not in normalized_headers:
+        raise ValueError("交通记录表缺少日期列（日期或时间）。")
+    date_index = normalized_headers.index(date_header)
+    distance_index = next(
+        (
+            index for index, header in enumerate(normalized_headers)
+            if re.fullmatch(r"(?:里程|距离)(?:\((?:km|公里)\))?", header)
+        ),
+        None,
+    )
+    if distance_index is None:
+        raise ValueError("交通记录表缺少里程列。")
+
     yearly_stats = defaultdict(lambda: {"count": 0, "distance": 0})
     current_time = ""
 
-    for line in extract_table_lines(markdown_text, marker):
+    for row_number, line in enumerate(lines[1:], start=2):
         cells = parse_markdown_row(line)
-        if not cells or is_separator_row(cells) or cells[0] == "时间":
+        if not any(cells) or is_separator_row(cells):
             continue
+        if len(cells) != len(headers):
+            raise ValueError(f"交通记录表第 {row_number} 行有 {len(cells)} 列，表头为 {len(headers)} 列。")
 
-        time_text = cells[0]
+        time_text = cells[date_index]
         if time_text:
             current_time = time_text
         else:
             time_text = current_time
 
         year = extract_year(time_text)
-        distance = parse_distance(cells[-1])
+        distance = parse_distance(cells[distance_index])
         if year is None or distance <= 0:
             continue
 
@@ -424,6 +446,11 @@ def draw_dual_axis_chart(
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     markdown_text = POST_PATH.read_text(encoding="utf-8")
+    railway_stats = parse_yearly_transport_stats(markdown_text, ["铁路记录如下", "展开铁路记录表"])
+    flight_stats = parse_yearly_transport_stats(markdown_text, ["飞行记录如下", "展开飞行记录表"])
+    years = build_year_range(railway_stats, flight_stats)
+    railway_counts, railway_distances = build_series(railway_stats, years)
+    flight_counts, flight_distances = build_series(flight_stats, years)
 
     draw_area_chart(
         CITY_DATA["years"],
@@ -445,13 +472,6 @@ def main():
         fill_color="#F3C38E",
         marker="D",
     )
-
-    railway_stats = parse_yearly_transport_stats(markdown_text, ["铁路记录如下", "展开铁路记录表"])
-    flight_stats = parse_yearly_transport_stats(markdown_text, ["飞行记录如下", "展开飞行记录表"])
-    years = build_year_range(railway_stats, flight_stats)
-
-    railway_counts, railway_distances = build_series(railway_stats, years)
-    flight_counts, flight_distances = build_series(flight_stats, years)
 
     draw_dual_axis_chart(
         years,
@@ -478,6 +498,7 @@ def main():
     )
 
     print(f"图表已重新生成并保存到 '{OUTPUT_DIR}'：new_cities.png, cumulative_cities.png, railway_yearly_stats.png, flight_yearly_stats.png")
+    print(f"铁路：{sum(railway_counts)} 次，{sum(railway_distances):,} km；飞行：{sum(flight_counts)} 次，{sum(flight_distances):,} km。")
 
 
 if __name__ == "__main__":

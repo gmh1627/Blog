@@ -249,6 +249,15 @@ test('November 21 airport train precedes the Dongying flight', () => {
   assert.deepEqual(events.map((event) => event.code), ['G8851', '中国联航 KN5915']);
   assert.deepEqual(events.map((event) => event.clock), ['07:31', '09:15']);
   assert.equal(events[0].distance, 47);
-  assert.equal(events[1].distance, 469);
+  assert.equal(events[1].distance, 460);
   assert.equal(events[1].destinationCity, '东营');
+});
+
+test('November 23 Dongying return is included as an ordinary railway record', () => {
+  const record = data.days['2026-11-23'].events.find((event) => event.code === 'K1786');
+  assert.ok(record);
+  assert.deepEqual(
+    [record.origin, record.destination, record.distance, record.time, record.clock, record.note, record.phase],
+    ['东营', '北京丰台', 535, '8:07-15:10', '08:07', '', 'departure'],
+  );
 });

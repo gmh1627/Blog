@@ -261,3 +261,18 @@ test('November 23 Dongying return is included as an ordinary railway record', ()
     ['东营', '北京丰台', 535, '8:07-15:10', '08:07', '', 'departure'],
   );
 });
+
+test('December 5 starts with the Jizhou train and ends with Beijing sightseeing', () => {
+  const day = data.days['2026-12-05'];
+  assert.deepEqual(dayOrder('2026-12-05'), ['N1687:departure', '蓟州', '北京']);
+  const train = day.events[0];
+  assert.deepEqual(
+    [train.origin, train.destination, train.destinationCity, train.distance, train.time, train.note],
+    ['北京', '蓟州', '天津', 83, '9:21-10:24', '11月25日车次变更后第一次乘车'],
+  );
+  assert.ok(day.events[1].details.includes('独乐寺'));
+  assert.ok(day.events[2].details.includes('古观象台'));
+  assert.deepEqual(day.articles.map((article) => article.title), ['大城小事3：天津', '北京行迹']);
+  assert.equal(day.events[2].articleLinks[0].url, '/posts/1502/#' + encodeURIComponent('12-5（周六）'));
+  assert.equal(day.events[1].articleLinks, undefined);
+});

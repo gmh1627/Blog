@@ -104,7 +104,7 @@
     if (!selected) return '<p class="cover-credit">封面图片：行走路线</p>';
     const sourceTitle = selected.sourceTitle || 'Das Gemeinsame';
     const title = selected.creditTitle || selected.label;
-    return `<p class="cover-credit">封面图片：木刻《${escape(title)}》 弗朗斯·麦绥莱勒<br>选自《${escape(sourceTitle)}》。</p>`;
+    return `<p class="cover-credit">封面图片：木刻《${escape(title)}》 弗朗斯·麦绥莱勒<br>选自《${escape(sourceTitle)}》第${selected.page}页</p>`;
   }
   function frontMatter() {
     const cover = pageElement(null, { special: 'cover' }, 'cover-page');
@@ -253,6 +253,8 @@
     root.style.setProperty('--page-width', dim.canonicalWidth + 'px'); root.style.setProperty('--page-height', dim.canonicalHeight + 'px');
     root.style.setProperty('--display-page-width', dim.width + 'px'); root.style.setProperty('--display-page-height', dim.height + 'px');
     root.style.setProperty('--render-scale', dim.width / dim.canonicalWidth);
+    root.style.setProperty('--page-block-pad', dim.profile === 'mobile' ? '44px' : '62px');
+    root.style.setProperty('--page-vertical-space', dim.profile === 'mobile' ? '90px' : '126px');
     root.style.setProperty('--page-pad', Math.round(dim.canonicalWidth * .08) + 'px'); root.style.setProperty('--body-size', size + 'px');
     if (!reuse) {
       await nextFrame();
@@ -308,7 +310,7 @@
     printing = true;
     const output = $('print-edition'); output.replaceChildren();
     const style = getComputedStyle(document.documentElement);
-    for (const name of ['--page-width', '--page-height', '--page-pad', '--body-size']) output.style.setProperty(name, style.getPropertyValue(name));
+    for (const name of ['--page-width', '--page-height', '--page-pad', '--body-size', '--page-block-pad', '--page-vertical-space']) output.style.setProperty(name, style.getPropertyValue(name));
     output.style.setProperty('--ink', '#302e2a'); output.style.setProperty('--paper', '#f7f3e9'); output.style.setProperty('--muted', '#827c70'); output.style.setProperty('--line', '#ccc6ba'); output.style.setProperty('--accent', '#984937');
     const scale = Math.min((data.format.width * 96 / 25.4) / parseFloat(style.getPropertyValue('--page-width')), (data.format.height * 96 / 25.4) / parseFloat(style.getPropertyValue('--page-height')));
     for (const page of pages) {
@@ -394,7 +396,7 @@
   $('book-stage').addEventListener('click', event => {
     if (performance.now() < suppressClickUntil) { event.preventDefault(); return; }
     const image = event.target.closest('.page-body img');
-    if (image) { $('large-image').src = image.src; $('large-image').alt = image.alt; $('image-caption').textContent = image.alt; $('image-original').href = image.src; $('image-dialog').showModal(); return; }
+    if (image) { $('large-image').src = image.src; $('large-image').alt = image.alt; $('image-caption').textContent = ''; $('image-caption').hidden = true; $('image-original').href = image.src; $('image-dialog').showModal(); return; }
     const anchor = event.target.closest('a'); if (!anchor) return;
     if (anchor.dataset.chapter) { event.preventDefault(); jump(chapterStarts.get(anchor.dataset.chapter)); return; }
     const url = new URL(anchor.href), id = url.pathname.match(/^\/posts\/([^/]+)\//)?.[1];
@@ -432,9 +434,9 @@
     if (!visible.length) return 0;
     const left = Math.min(...visible.map(rect => rect.left)), right = Math.max(...visible.map(rect => rect.right));
     const top = Math.min(...visible.map(rect => rect.top)), bottom = Math.max(...visible.map(rect => rect.bottom));
-    if (event.clientY < top || event.clientY > bottom || (event.clientY > top + 32 && event.clientY < bottom - 32)) return 0;
-    if (event.clientX >= left && event.clientX < left + 32) return -1;
-    if (event.clientX <= right && event.clientX > right - 32) return 1;
+    if (event.clientY < top || event.clientY > bottom) return 0;
+    if (event.clientX >= left && event.clientX < left + 30) return -1;
+    if (event.clientX <= right && event.clientX > right - 30) return 1;
     return 0;
   }
   $('book-stage').addEventListener('pointermove', event => {

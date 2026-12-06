@@ -134,7 +134,7 @@
       pages.push(page);
       mount.replaceChildren(page);
       body = page.querySelector('.page-body');
-      if (reserveCountSpace) body.style.height = `calc(var(--page-height) - 78px - ${countSpace}px)`;
+      if (reserveCountSpace) body.style.height = `calc(var(--page-height) - var(--page-vertical-space, 78px) - ${countSpace}px)`;
     }
     newPage();
     const chapterHeading = document.createElement('div');
@@ -170,7 +170,7 @@
       if (unit.block === units.length - 1) {
         reserveCountSpace = true;
         countSpace = Math.ceil(parseFloat(getComputedStyle(body).fontSize) * 2.8);
-        body.style.height = `calc(var(--page-height) - 78px - ${countSpace}px)`;
+        body.style.height = `calc(var(--page-height) - var(--page-vertical-space, 78px) - ${countSpace}px)`;
       }
       const length = unit.node.textContent.length;
       let offset = 0;

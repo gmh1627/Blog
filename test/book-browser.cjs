@@ -69,6 +69,10 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
     assert.equal(await page.locator('.chapter-kicker,.book-footer,.toolbar-caption').count(), 0);
     assert.equal(await page.evaluate(() => journeyBook.pages[1].bookLocation.special), 'information');
     assert.equal(await page.evaluate(() => journeyBook.pages[2].bookLocation.special), 'toc-0');
+    assert.equal(await page.locator('.printed-toc .page-number').first().textContent(),'I');
+    assert.equal(await page.evaluate(()=>journeyBook.pages[journeyBook.chapterStarts.get(journeyBook.data.chapters[0].id)].querySelector('.page-number').textContent),'1');
+    assert.equal(await page.locator('.printed-toc [data-toc-page]').first().textContent(),'1');
+    assert.equal(await page.locator('.end-page .page-number').isHidden(),true);
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('.running-header')].some(item => item.textContent.trim()==='行旅')), false);
     assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /018\.jpg/);
     assert.equal(await page.locator('.cover-content img,.cover-seal').count(),0);
@@ -80,7 +84,21 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
         && getComputedStyle(document.querySelector('.spine-title')).fontFamily!==getComputedStyle(document.querySelector('.spine-author')).fontFamily
         && document.querySelector('.spine-author').getBoundingClientRect().top>document.querySelector('.spine-title').getBoundingClientRect().bottom;
     }),true);
+    assert.equal(await page.locator('.cover-description a').count(),0);
+    assert.equal(await page.evaluate(()=>{const a=document.querySelector('.cover-author').getBoundingClientRect(),t=document.querySelector('.cover-title').getBoundingClientRect();return a.top>=t.top&&a.bottom<=t.bottom;}),true);
     await integrity(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
+    await go(page,'9e84');
+    const paragraph = page.locator('.book-page[aria-hidden="false"] p[data-book-block]').first();
+    const textBox = await paragraph.boundingBox();
+    const selectedPage = await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex());
+    await page.mouse.move(textBox.x+40,textBox.y+8);await page.mouse.down();
+    await page.mouse.move(textBox.x+Math.min(textBox.width-10,260),textBox.y+Math.min(textBox.height-4,34),{steps:12});await page.mouse.up();
+    assert.ok(await page.evaluate(()=>getSelection().toString().length)>4,'dragging article text selects it');
+    assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),selectedPage,'text selection does not flip pages');
+    await page.evaluate(()=>getSelection().removeAllRanges());
+    const rightPage = await page.locator('.book-page[aria-hidden="false"]').last().boundingBox();
+    await page.mouse.click(rightPage.x+rightPage.width-7,rightPage.y+rightPage.height-7);
+    await page.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()>i,selectedPage);
 
     await page.click('#open-contents'); await ready(page);
     await page.fill('#chapter-search','走河西'); await page.click('#chapter-list [data-chapter="c866"]');

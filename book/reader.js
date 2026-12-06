@@ -11,7 +11,7 @@
   const preparedMemory = new Map();
   let pages = [], chapterStarts = new Map(), anchorPages = new Map();
   let rendering = false, renderAgain = false, checking = false;
-  let layoutKey = '', version = '', size = 14.5, coverId = 'platform';
+  let layoutKey = '', version = '', size = 14.5, coverId = 'platform', firstBodyIndex = 0;
   let lastPosition = { special: 'cover' }, saved = {}, pendingPosition;
   let activeTurn, suppressClickUntil = 0;
   const expanded = new Set();
@@ -75,6 +75,19 @@
     return page;
   }
   function selectedCover() { return data.covers.find(item => item.id === coverId); }
+  function roman(number) {
+    let result = '';
+    for (const [value, symbol] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]) {
+      while (number >= value) { result += symbol; number -= value; }
+    }
+    return result;
+  }
+  function folio(index) {
+    const location = pages[index].bookLocation;
+    if (location.id) return String(index - firstBodyIndex + 1);
+    if (location.special?.startsWith('toc-')) return roman(Number(location.special.slice(4)) + 1);
+    return '';
+  }
   function applyArt(art) {
     const selected = selectedCover();
     if (selected) {
@@ -90,15 +103,15 @@
     const selected = selectedCover();
     if (!selected) return '<p class="cover-credit">封面图片：行走路线</p>';
     const sourceTitle = selected.sourceTitle || 'Das Gemeinsame';
-    const sourceUrl = selected.sourceUrl || 'https://www.gutenberg.org/ebooks/49582';
     const title = selected.creditTitle || selected.label;
-    return `<p class="cover-credit">封面图片：木刻《${escape(title)}》 弗朗斯·麦绥莱勒<br>选自<a href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">《${escape(sourceTitle)}》</a>。</p>`;
+    return `<p class="cover-credit">封面图片：木刻《${escape(title)}》 弗朗斯·麦绥莱勒<br>选自《${escape(sourceTitle)}》。</p>`;
   }
   function frontMatter() {
     const cover = pageElement(null, { special: 'cover' }, 'cover-page');
     cover.dataset.density = 'hard';
     const author = [...data.author, '著'].map(character => `<span>${escape(character)}</span>`).join('');
-    cover.innerHTML = `<div class="cover-spine"><div class="spine-type"><span class="spine-title">行旅</span><span class="spine-author">${escape(data.author)}</span></div>${mark('spine-mark')}</div><div class="cover-content"><div class="cover-heading"><h1 class="cover-title">行旅</h1><p class="cover-author" aria-label="${escape(data.author)} 著">${author}</p></div><div class="cover-art" role="img"></div></div>`;
+    const spineAuthor = [...data.author].map(character => `<span>${escape(character)}</span>`).join('');
+    cover.innerHTML = `<div class="cover-spine"><div class="spine-type"><span class="spine-title">行旅</span><span class="spine-author" aria-label="${escape(data.author)}">${spineAuthor}</span></div>${mark('spine-mark')}</div><div class="cover-content"><div class="cover-heading"><h1 class="cover-title">行旅</h1><p class="cover-author" aria-label="${escape(data.author)} 著">${author}</p></div><div class="cover-art" role="img"></div></div>`;
     applyArt(cover.querySelector('.cover-art'));
     const information = specialPage('information', 'book-information', `<h2>行旅</h2><p class="edition-details">${escape(data.author)} 著<br>${data.chapters.length} 篇 · 约 ${(data.words / 10000).toFixed(1)} 万字<br>880 × 1230 mm · 32 开<br>成品 148 × 210 mm</p><div class="cover-description">${coverNoteHtml()}</div>`);
     return [cover, information];
@@ -162,7 +175,7 @@
   function buildContents(query = $('chapter-search').value) {
     const nav = $('chapter-list'); nav.replaceChildren();
     const cover = document.createElement('button'); cover.type = 'button'; cover.className = 'contents-entry';
-    cover.innerHTML = '<span class="chapter-title">封面</span><span class="chapter-page">1</span>';
+    cover.innerHTML = '<span class="chapter-title">封面</span>';
     cover.onclick = () => navigate({ special: 'cover' }); nav.append(cover);
     const search = query.trim().toLowerCase();
     let group, section, matched = 0;
@@ -178,7 +191,7 @@
       }
       const open = expanded.has(chapter.id) || Boolean(search && matchesHeading);
       const button = document.createElement('button'); button.type = 'button'; button.className = 'contents-entry'; button.dataset.chapter = chapter.id;
-      button.innerHTML = `<span class="expand-mark" aria-hidden="true">${headings.length ? '›' : ''}</span><span class="chapter-title">${escape(chapter.title)}</span><span class="chapter-page">${chapterStarts.get(chapter.id) + 1}</span>`;
+      button.innerHTML = `<span class="expand-mark" aria-hidden="true">${headings.length ? '›' : ''}</span><span class="chapter-title">${escape(chapter.title)}</span><span class="chapter-page">${chapterStarts.get(chapter.id) - firstBodyIndex + 1}</span>`;
       button.setAttribute('aria-current', String(lastPosition.id === chapter.id));
       if (headings.length) { button.setAttribute('aria-expanded', String(open)); button.setAttribute('aria-controls', 'subheadings-' + chapter.id); }
       button.onclick = () => {
@@ -263,10 +276,11 @@
       if (!prerendering) { const cacheKey = `${version}/${dim.profile}/${size}`; preparedMemory.set(cacheKey, prepared); void cachedLayout(cacheKey, prepared); }
       if (pages.length % 2 === 0) pages.push(specialPage('blank', '', ''));
       const end = specialPage('end', 'end-page', mark('end-mark')); end.dataset.density = 'hard'; pages.push(end);
+      firstBodyIndex = chapterStarts.get(data.chapters[0].id);
       for (let index = 0; index < pages.length; index++) {
         const page = pages[index]; page.dataset.pageIndex = String(index); page.setAttribute('aria-label', `第 ${index + 1} 页`);
-        const number = page.querySelector('.page-number'); if (number) number.textContent = String(index + 1);
-        page.querySelectorAll('[data-toc-page]').forEach(span => { span.textContent = String(chapterStarts.get(span.dataset.tocPage) + 1); });
+        const number = page.querySelector('.page-number'); if (number) { number.textContent = folio(index); number.hidden = !number.textContent; }
+        page.querySelectorAll('[data-toc-page]').forEach(span => { span.textContent = String(chapterStarts.get(span.dataset.tocPage) - firstBodyIndex + 1); });
         page.querySelectorAll('[id]').forEach(element => { if (!anchorPages.has(element.id)) anchorPages.set(element.id, index); });
       }
     }
@@ -274,7 +288,7 @@
     const sheets = pages.map(page => { const sheet = document.createElement('div'); sheet.className = 'book-sheet'; sheet.append(page); if (page.dataset.density) sheet.dataset.density = page.dataset.density; return sheet; });
     $('book').replaceChildren(...sheets); $('book').style.width = dim.width * (dim.portrait ? 1 : 2) + 'px'; $('book').style.height = dim.height + 'px';
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    flip = new St.PageFlip($('book'), { width: dim.width, height: dim.height, size: 'fixed', showCover: true, usePortrait: true, autoSize: false, useMouseEvents: !dim.portrait, maxShadowOpacity: .18, flippingTime: reduced ? 1 : 600, mobileScrollSupport: false, swipeDistance: 35, showPageCorners: !reduced && !dim.portrait, disableFlipByClick: true, clickEventForward: true });
+    flip = new St.PageFlip($('book'), { width: dim.width, height: dim.height, size: 'fixed', showCover: true, usePortrait: true, autoSize: false, useMouseEvents: false, maxShadowOpacity: .18, flippingTime: reduced ? 1 : 600, mobileScrollSupport: false, swipeDistance: 35, showPageCorners: false, disableFlipByClick: true, clickEventForward: false });
     flip.on('flip', update); flip.on('changeOrientation', update); flip.loadFromHTML(sheets);
     rendering = false; layoutKey = key;
     const destination = pendingPosition || position; pendingPosition = null; navigate(destination); buildContents(); update();
@@ -412,12 +426,35 @@
   window.addEventListener('afterprint', () => { printing = false; });
   document.addEventListener('visibilitychange', checkForUpdates); window.addEventListener('online', checkForUpdates);
   let swipeStart;
+  function cornerDirection(event) {
+    if (!flip || rendering) return 0;
+    const visible = pages.filter(page => page.getAttribute('aria-hidden') === 'false').map(page => page.getBoundingClientRect());
+    if (!visible.length) return 0;
+    const left = Math.min(...visible.map(rect => rect.left)), right = Math.max(...visible.map(rect => rect.right));
+    const top = Math.min(...visible.map(rect => rect.top)), bottom = Math.max(...visible.map(rect => rect.bottom));
+    if (event.clientY < top || event.clientY > bottom || (event.clientY > top + 32 && event.clientY < bottom - 32)) return 0;
+    if (event.clientX >= left && event.clientX < left + 32) return -1;
+    if (event.clientX <= right && event.clientX > right - 32) return 1;
+    return 0;
+  }
+  $('book-stage').addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' || swipeStart) return;
+    const direction = cornerDirection(event);
+    if (direction) $('book-stage').dataset.corner = direction > 0 ? 'next' : 'previous'; else delete $('book-stage').dataset.corner;
+  });
+  $('book-stage').addEventListener('pointerleave', () => { delete $('book-stage').dataset.corner; });
   $('book-stage').addEventListener('pointerdown', event => {
-    if (flip?.getOrientation() === 'portrait' && !event.target.closest('a,button,input,audio,video')) swipeStart = { x: event.clientX, y: event.clientY };
+    if (event.target.closest('a,button,input,audio,video')) return;
+    if (event.pointerType === 'mouse') {
+      const corner = cornerDirection(event);
+      if (corner) { event.preventDefault(); swipeStart = { corner }; $('book-stage').setPointerCapture(event.pointerId); }
+    } else if (flip?.getOrientation() === 'portrait') swipeStart = { x: event.clientX, y: event.clientY };
   });
   $('book-stage').addEventListener('pointerup', event => {
     if (!swipeStart) return;
+    if (swipeStart.corner) { const direction = swipeStart.corner; swipeStart = null; changePage(direction); return; }
     const dx = event.clientX - swipeStart.x, dy = event.clientY - swipeStart.y; swipeStart = null;
+    if (!getSelection()?.isCollapsed) return;
     if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) { suppressClickUntil = performance.now() + 600; changePage(dx > 0 ? -1 : 1); }
   });
   $('book-stage').addEventListener('pointercancel', () => { swipeStart = null; });

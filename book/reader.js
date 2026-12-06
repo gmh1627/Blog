@@ -13,6 +13,7 @@
   let rendering = false, renderAgain = false, checking = false;
   let layoutKey = '', version = '', size = 14.5, coverId = 'platform';
   let lastPosition = { special: 'cover' }, saved = {}, pendingPosition;
+  let activeTurn, suppressClickUntil = 0;
   const expanded = new Set();
   try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { /* Storage is optional. */ }
   try { coverId = localStorage.getItem(coverKey) || 'platform'; } catch { /* Use the selected default. */ }
@@ -48,6 +49,7 @@
     update();
   }
   function navigate(position) {
+    finishTurn();
     if (rendering) { pendingPosition = position; return; }
     jump(position.anchor ? anchorPages.get(position.anchor) : findPosition(position));
   }
@@ -223,6 +225,7 @@
     history.replaceState(null, '', '#' + hash); save();
   }
   async function render(position = lastPosition) {
+    if (activeTurn) { const target = activeTurn.target; finishTurn(); position = pages[target]?.bookLocation || position; }
     if (rendering) { renderAgain = true; return; }
     const dim = dimensions(), displayKey = `${dim.width}/${dim.height}/${size}`;
     const key = `${dim.profile}/${size}/${version}/${coverId}`;
@@ -286,6 +289,7 @@
     if (data) render().catch(showError);
   }
   function preparePrint() {
+    finishTurn();
     if (!pages.length || rendering) return;
     printing = true;
     const output = $('print-edition'); output.replaceChildren();
@@ -337,17 +341,44 @@
   document.addEventListener('click', event => { if (!event.target.closest('#settings,#open-settings')) { $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', 'false'); } });
   for (const button of document.querySelectorAll('[data-size]')) button.onclick = () => { size = Number(button.dataset.size); save(); render().catch(showError); };
   for (const button of document.querySelectorAll('button[data-theme]')) button.onclick = () => theme(button.dataset.theme);
+  function finishTurn() {
+    if (!activeTurn) return;
+    const turn = activeTurn; activeTurn = null;
+    turn.animation.cancel(); turn.overlay.remove(); delete $('book-stage').dataset.turning;
+    jump(turn.target);
+  }
+  function animateSinglePage(direction) {
+    const index = flip.getCurrentPageIndex(), target = index + direction;
+    if (target < 0 || target >= pages.length || activeTurn) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) { jump(target); return; }
+    const stage = $('book-stage'), bounds = pages[index].getBoundingClientRect(), parent = stage.getBoundingClientRect();
+    const overlay = document.createElement('div'); overlay.className = 'single-page-turn'; overlay.setAttribute('aria-hidden', 'true');
+    Object.assign(overlay.style, { left: bounds.left - parent.left + 'px', top: bounds.top - parent.top + 'px', width: bounds.width + 'px', height: bounds.height + 'px' });
+    overlay.innerHTML = '<div class="turn-leaf"><div class="turn-front"></div><div class="turn-back"></div><div class="turn-shade"></div></div>';
+    const copy = pages[direction > 0 ? index : target].cloneNode(true); copy.inert = false; copy.removeAttribute('aria-hidden');
+    copy.querySelectorAll('img').forEach(image => { image.loading = 'eager'; }); overlay.querySelector('.turn-front').append(copy);
+    stage.append(overlay); stage.dataset.turning = direction > 0 ? 'next' : 'previous';
+    const animation = overlay.querySelector('.turn-leaf').animate(direction > 0
+      ? [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(-180deg)' }]
+      : [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(0deg)' }],
+      { duration: 480, easing: 'cubic-bezier(.2,.65,.35,1)', fill: 'forwards' });
+    overlay.querySelector('.turn-shade').animate([{ opacity: 0 }, { opacity: .65, offset: .5 }, { opacity: 0 }], { duration: 480, fill: 'forwards' });
+    activeTurn = { target, overlay, animation };
+    if (direction > 0) jump(target);
+    animation.finished.then(finishTurn, () => {});
+  }
   function changePage(direction) {
-    if (rendering || !flip) return;
-    if (flip.getOrientation() === 'portrait') jump(flip.getCurrentPageIndex() + direction);
+    if (rendering || !flip || activeTurn) return;
+    if (flip.getOrientation() === 'portrait') animateSinglePage(direction);
     else if (direction < 0) flip.flipPrev(); else flip.flipNext();
   }
   $('previous-page').onclick = () => changePage(-1); $('next-page').onclick = () => changePage(1);
-  $('page-form').onsubmit = event => { event.preventDefault(); jump(Number($('page-input').value) - 1); $('page-input').blur(); };
-  $('book-progress').oninput = event => jump(Number(event.target.value));
+  $('page-form').onsubmit = event => { event.preventDefault(); const target = Number($('page-input').value) - 1; finishTurn(); jump(target); $('page-input').blur(); };
+  $('book-progress').oninput = event => { const target = Number(event.target.value); finishTurn(); jump(target); };
   $('fullscreen').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { $('reader-status').textContent = '当前浏览器不支持全屏阅读。'; } };
   $('close-image').onclick = () => { $('image-dialog').close(); $('large-image').removeAttribute('src'); };
   $('book-stage').addEventListener('click', event => {
+    if (performance.now() < suppressClickUntil) { event.preventDefault(); return; }
     const image = event.target.closest('.page-body img');
     if (image) { $('large-image').src = image.src; $('large-image').alt = image.alt; $('image-caption').textContent = image.alt; $('image-original').href = image.src; $('image-dialog').showModal(); return; }
     const anchor = event.target.closest('a'); if (!anchor) return;
@@ -387,7 +418,7 @@
   $('book-stage').addEventListener('pointerup', event => {
     if (!swipeStart) return;
     const dx = event.clientX - swipeStart.x, dy = event.clientY - swipeStart.y; swipeStart = null;
-    if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) changePage(dx > 0 ? -1 : 1);
+    if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) { suppressClickUntil = performance.now() + 600; changePage(dx > 0 ? -1 : 1); }
   });
   $('book-stage').addEventListener('pointercancel', () => { swipeStart = null; });
   document.addEventListener('play', event => {

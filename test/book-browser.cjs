@@ -1,143 +1,169 @@
-/* Optional real-browser regression: npm run build, then
- * BOOK_PLAYWRIGHT=/path/to/playwright BOOK_CHROME=/path/to/chrome node test/book-browser.cjs
- * With a local Playwright installation both variables may be omitted.
- */
+/* npm run build && node test/book-browser.cjs; BOOK_CHROME may select Chromium. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const { chromium } = require(process.env.BOOK_PLAYWRIGHT || 'playwright');
+const { chromium } = require('playwright-core');
+const { chromeExecutable } = require('../lib/book-layout.cjs');
 const root = path.resolve(__dirname, '../public');
-const screenshots = path.resolve(__dirname, '../_probe/book-checks');
-const chapterCount = [...fs.readFileSync(path.resolve(__dirname, '../source/journey/index.md'), 'utf8').matchAll(/\]\(\.\.\/posts\/[^/]+\/\)/g)].length;
-fs.mkdirSync(screenshots, { recursive: true });
+const output = path.resolve(__dirname, '../_probe/book-checks');
+fs.mkdirSync(output, { recursive: true });
 
-async function checkIntegrity(page) {
+async function ready(page) { await page.waitForFunction(() => window.journeyBook && document.querySelector('#book-stage.ready'), null, { timeout: 120000 }); }
+async function integrity(page) {
   const errors = await page.evaluate(() => {
     const failures = [];
     for (const chapter of journeyBook.data.chapters) {
-      const expected = BookPaginator.blocks(chapter.html);
       const fragments = new Map();
       for (const sheet of journeyBook.pages.filter(item => item.bookLocation.id === chapter.id)) {
         for (const fragment of sheet.querySelectorAll('[data-book-block]')) {
-          const block = Number(fragment.dataset.bookBlock);
-          const parts = fragments.get(block) || [];
-          parts.push(fragment.textContent);
-          fragments.set(block, parts);
+          const block = Number(fragment.dataset.bookBlock), parts = fragments.get(block) || [];
+          parts.push(fragment.textContent); fragments.set(block, parts);
         }
       }
-      for (const unit of expected) {
-        const actual = (fragments.get(unit.block) || []).join('');
-        if (actual !== unit.node.textContent) failures.push(`${chapter.id}/${unit.block}: text mismatch`);
+      for (const unit of BookPaginator.blocks(chapter.html)) {
+        if ((fragments.get(unit.block) || []).join('') !== unit.node.textContent) failures.push(`${chapter.id}/${unit.block}: text mismatch`);
       }
     }
     const mount = document.getElementById('measure');
     for (let index = 0; index < journeyBook.pages.length; index++) {
-      const copy = journeyBook.pages[index].cloneNode(true);
-      mount.replaceChildren(copy);
+      const copy = journeyBook.pages[index].cloneNode(true); mount.replaceChildren(copy);
       const body = copy.querySelector('.page-body');
-      if (body && body.scrollHeight > body.clientHeight + 1) failures.push(`page ${index + 1} (${JSON.stringify(journeyBook.pages[index].bookLocation)}): overflow ${body.scrollHeight}/${body.clientHeight}`);
+      if (body && body.scrollHeight > body.clientHeight + 1) failures.push(`page ${index + 1}: overflow ${body.scrollHeight}/${body.clientHeight}`);
     }
-    mount.replaceChildren();
-    return failures;
+    mount.replaceChildren(); return failures;
   });
-  assert.deepEqual(errors, [], 'every source block must survive pagination without overflow');
+  assert.deepEqual(errors, [], 'all text survives pagination and every page fits');
 }
+async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToPage(journeyBook.chapterStarts.get(id)), id); }
 
 (async () => {
-  const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png' };
+  let fixture;
+  const mime = { '.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.mp3':'audio/mpeg' };
   const server = http.createServer((request, response) => {
     let name = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (name.endsWith('/')) name += 'index.html';
-    const filename = path.resolve(root, '.' + name);
-    if (!filename.startsWith(root + path.sep)) { response.writeHead(403).end(); return; }
-    try { response.setHeader('Content-Type', mime[path.extname(filename)] || 'application/octet-stream'); response.end(fs.readFileSync(filename)); }
+    if (fixture && name === '/book/manifest.json') { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ version:'test-update', content:'./live-update.json', layouts:{} })); return; }
+    if (fixture && name === '/book/live-update.json') { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(fixture)); return; }
+    const file = path.resolve(root, '.' + name);
+    if (!file.startsWith(root + path.sep)) { response.writeHead(403).end(); return; }
+    try { response.setHeader('Content-Type', mime[path.extname(file)] || 'application/octet-stream'); response.end(fs.readFileSync(file)); }
     catch { response.writeHead(404).end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true, ...(process.env.BOOK_CHROME ? { executablePath: process.env.BOOK_CHROME } : {}) });
-  const exceptions = [];
+  const browser = await chromium.launch({ executablePath:chromeExecutable(), headless:true });
+  const errors = [];
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-    const page = await context.newPage();
-    page.on('pageerror', error => exceptions.push(error.message));
-    await page.goto(url + '/book/');
-    await page.waitForFunction(() => window.journeyBook, null, { timeout: 120000 });
+    const context = await browser.newContext({ viewport:{width:1440,height:1000}, reducedMotion:'reduce' });
+    const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
+    const started = Date.now(); await page.goto(url + '/book/'); await ready(page);
+    console.log('Prepared edition open:', Date.now() - started, 'ms');
+    assert.equal(await page.evaluate(() => journeyBook.prebuilt), true);
     assert.equal(await page.evaluate(() => journeyBook.flip.getOrientation()), 'landscape');
-    assert.equal(await page.evaluate(() => journeyBook.data.chapters.length), chapterCount);
-    await checkIntegrity(page);
-    await page.screenshot({ path: path.join(screenshots, 'desktop-cover.png'), fullPage: true });
-    await page.click('#open-contents');
-    await page.fill('#chapter-search', '走河西');
-    await page.click('#chapter-list [data-chapter="c866"]');
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('journey-book-v1')).position.id), 'c866');
-    await page.screenshot({ path: path.join(screenshots, 'desktop-reading.png'), fullPage: true });
-    const before = await page.evaluate(() => journeyBook.flip.getCurrentPageIndex());
-    await page.click('#next-page');
-    await page.waitForFunction(index => journeyBook.flip.getCurrentPageIndex() > index, before);
-    await page.locator('body').click({ position: { x: 10, y: 10 } });
-    await page.keyboard.press('ArrowLeft');
-    await page.waitForFunction(index => journeyBook.flip.getCurrentPageIndex() === index, before);
-    await page.fill('#page-input', '1');
-    await page.locator('#page-input').press('Enter');
-    assert.equal(await page.evaluate(() => journeyBook.flip.getCurrentPageIndex()), 0);
-    await page.goto(url + '/book/#chapter=c866&block=5&offset=0');
-    await page.waitForFunction(() => window.journeyBook?.pages.some(p => p.bookLocation.id === 'c866'), null, { timeout: 120000 });
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('journey-book-v1')).position.id), 'c866');
+    assert.equal(await page.locator('#settings a[href*="covers"]').count(), 0);
+    assert.equal(await page.locator('.chapter-kicker,.book-footer,.toolbar-caption').count(), 0);
+    assert.equal(await page.evaluate(() => journeyBook.pages[1].bookLocation.special), 'information');
+    assert.equal(await page.evaluate(() => journeyBook.pages[2].bookLocation.special), 'toc-0');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.running-header')].some(item => item.textContent.trim()==='行旅')), false);
+    assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /018\.jpg/);
+    await integrity(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => document.body.dataset.layout?.startsWith('358/') && document.querySelector('#book-stage.ready'), null, { timeout: 120000 });
-    assert.equal(await page.evaluate(() => journeyBook.flip.getOrientation()), 'portrait');
-    assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
-    await checkIntegrity(page);
-    await page.screenshot({ path: path.join(screenshots, 'mobile-reading.png'), fullPage: true });
-    const currentId = await page.evaluate(() => JSON.parse(localStorage.getItem('journey-book-v1')).position.id);
-    await page.click('#open-settings');
-    await page.click('[data-size="19"]');
-    await page.waitForFunction(() => document.body.dataset.layout?.endsWith('/19') && document.querySelector('#book-stage.ready'), null, { timeout: 120000 });
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('journey-book-v1')).position.id), currentId);
-    await checkIntegrity(page);
-    await page.click('button[data-theme="night"]');
-    assert.equal(await page.getAttribute('body', 'data-theme'), 'night');
-    const position = await page.evaluate(() => JSON.parse(localStorage.getItem('journey-book-v1')).position);
-    await page.reload();
-    await page.waitForFunction(() => window.journeyBook, null, { timeout: 120000 });
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('journey-book-v1')).position), position);
-    assert.equal(await page.getAttribute('body', 'data-theme'), 'night');
+    await page.click('#open-contents'); await ready(page);
+    await page.fill('#chapter-search','走河西'); await page.click('#chapter-list [data-chapter="c866"]');
+    await page.waitForSelector('#subheadings-c866:not([hidden])');
+    await page.click('#subheadings-c866 button:first-child');
+    assert.equal(await page.locator('#contents').isVisible(), true);
+    assert.equal(await page.locator('#book-stage').isVisible(), true);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#book-stage')).opacity), '1');
+    assert.equal(await page.evaluate(() => {
+      const id=journeyBook.data.chapters.find(c=>c.id==='c866').headings[0].id;
+      return Math.abs(journeyBook.flip.getCurrentPageIndex()-journeyBook.anchorPages.get(id))<=1;
+    }), true);
+    await page.screenshot({path:path.join(output,'desktop-sidebar.png'),fullPage:true});
+    await page.click('#close-contents'); await ready(page); await go(page,'c866');
+    await page.screenshot({path:path.join(output,'desktop-reading.png'),fullPage:true});
 
-    await page.goto(url + '/book/covers/');
-    await page.waitForSelector('.cover-option');
-    assert.equal(await page.locator('.cover-option').count(), 10);
-    await page.screenshot({ path: path.join(screenshots, 'cover-options.png'), fullPage: true });
-    await page.click('[data-cover="train"]');
-    await page.waitForFunction(() => window.journeyBook, null, { timeout: 120000 });
-    assert.equal(await page.evaluate(() => localStorage.getItem('journey-book-cover-v1')), 'train');
-    assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /007\.jpg/);
-    await page.setViewportSize({ width: 320, height: 740 });
-    await page.waitForFunction(() => document.body.dataset.layout?.startsWith('288/') && document.querySelector('#book-stage.ready'), null, { timeout: 120000 });
-    await checkIntegrity(page);
-    assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
-    await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
-    assert.equal(await page.locator('#print-edition section').count(), chapterCount + 1);
-    const pdf = await page.pdf({ path: path.join(screenshots, 'print-sample.pdf'), pageRanges: '1-3', preferCSSPageSize: true, printBackground: true });
-    const mediaBox = pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);
-    assert.ok(mediaBox && Math.abs(Number(mediaBox[1]) - 140 * 72 / 25.4) < 2 && Math.abs(Number(mediaBox[2]) - 203 * 72 / 25.4) < 2, 'PDF uses the designed 140 × 203 mm page size');
+    await go(page,'9e84');
+    const note = page.locator('.book-page[aria-hidden="false"] sup a').first();
+    await note.hover(); await page.waitForSelector('#footnote-tooltip:not([hidden])');
+    assert.ok((await page.locator('#footnote-tooltip').textContent()).length > 15);
+    await page.screenshot({path:path.join(output,'footnote-popup.png'),fullPage:true});
+    await page.locator('#reading-controls').hover();
+    const signatureIndex = await page.evaluate(() => journeyBook.pages.findIndex(p=>p.bookLocation.id==='1fb2' && p.querySelector('.aligned-block[style*="right"]')));
+    assert.ok(signatureIndex>=0); await page.evaluate(i=>journeyBook.flip.turnToPage(i),signatureIndex);
+    assert.equal(await page.evaluate(() => {
+      const p=journeyBook.pages.find(p=>p.bookLocation.id==='1fb2' && p.querySelector('.aligned-block[style*="right"]'));
+      const s=p.querySelector('.aligned-block[style*="right"]'); return getComputedStyle(s).textAlign==='right' && s.offsetHeight<=parseFloat(getComputedStyle(s).lineHeight)*2.3;
+    }), true);
+    await page.screenshot({path:path.join(output,'right-aligned-signature.png'),fullPage:true});
+    const imageWidths = await page.evaluate(() => {
+      const mount=document.querySelector('#measure'); let full,half;
+      for(const sheet of journeyBook.pages.filter(p=>p.bookLocation.id==='9e84')) {
+        const copy=sheet.cloneNode(true);mount.replaceChildren(copy);
+        const a=copy.querySelector('img[alt="大学前旅行足迹"]');if(a)full=a.getBoundingClientRect().width;
+        const b=copy.querySelector('.image-row>img');if(b)half=b.getBoundingClientRect().width;
+      }
+      mount.replaceChildren();return {full,half};
+    });
+    assert.ok(imageWidths.full > imageWidths.half*1.9);
+    assert.equal(await page.locator('.page-body figcaption').count(), await page.evaluate(()=>journeyBook.data.chapters.reduce((n,c)=>n+(c.html.match(/<figcaption\b/g)||[]).length,0)));
+    await go(page,'4186');
+    const audio = page.locator('.book-page[aria-hidden="false"] audio').first();
+    assert.ok(await page.locator('audio').count()>=5);
+    await audio.evaluate(el=>el.play()); assert.equal(await audio.evaluate(el=>el.paused),false); await audio.evaluate(el=>el.pause());
 
-    const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
-    const touchPage = await touch.newPage();
-    touchPage.on('pageerror', error => exceptions.push(error.message));
-    await touchPage.goto(url + '/book/#chapter=c866');
-    await touchPage.waitForFunction(() => window.journeyBook, null, { timeout: 120000 });
-    const originalIndex = await touchPage.evaluate(() => journeyBook.flip.getCurrentPageIndex());
-    const cdp = await touch.newCDPSession(touchPage);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 340, y: 380 }] });
-    for (const x of [300, 240, 180, 100, 40]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 380 }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await touchPage.waitForFunction(index => journeyBook.flip.getCurrentPageIndex() > index, originalIndex);
-    await touch.close();
-    assert.deepEqual(exceptions, []);
-    console.log('Book browser checks passed: complete text, no clipped pages, desktop/mobile, navigation, settings, saved position, 10 covers, print edition, touch swipe.');
-    console.log('Screenshots:', screenshots);
-  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(()=>document.body.dataset.layout?.startsWith('358/')&&document.querySelector('#book-stage.ready')); await ready(page);
+    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);
+    await page.fill('#page-input','1'); await page.locator('#page-input').press('Enter');
+    await page.click('#next-page'); assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),1);
+    await page.click('#previous-page'); assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),0);
+    await page.click('#next-page'); await page.click('#next-page');
+    await page.click('#previous-page'); assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),1);
+    await go(page,'c866'); await page.screenshot({path:path.join(output,'mobile-reading.png'),fullPage:true});
+    await page.click('#open-settings'); await page.click('[data-size="16"]');
+    await page.waitForFunction(()=>document.body.dataset.layout?.endsWith('/16')&&document.querySelector('#book-stage.ready'),null,{timeout:120000});
+    await integrity(page); await page.click('button[data-theme="night"]');
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('journey-book-v1')).position);
+    await page.reload();await ready(page);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('journey-book-v1')).position),saved);
+    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true);
+    assert.equal(await page.getAttribute('body','data-theme'),'night');
+    await page.setViewportSize({width:320,height:740});
+    await page.waitForFunction(()=>document.body.dataset.layout?.startsWith('288/')&&document.querySelector('#book-stage.ready'));
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await page.evaluate(()=>{window.print=()=>{window.__printReady=true;dispatchEvent(new Event('beforeprint'));};});
+    await page.click('#open-settings'); await page.click('#print-book');
+    await page.waitForFunction(()=>window.__printReady,null,{timeout:30000});
+    assert.equal(await page.locator('#print-edition .print-sheet').count(),await page.evaluate(()=>journeyBook.pages.length));
+    assert.equal(await page.evaluate(()=>[...document.querySelectorAll('#print-edition .print-sheet')].every((s,i)=>s.querySelector('.page-body')?.textContent===journeyBook.pages[i].querySelector('.page-body')?.textContent)),true);
+    const informationFont = await page.evaluate(()=>getComputedStyle(document.querySelector('.book-information .page-body')).fontSize);
+    await page.emulateMedia({media:'print'});
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#print-edition .book-information .page-body')).fontSize),informationFont);
+    const pdf=await page.pdf({path:path.join(output,'print-sample.pdf'),pageRanges:'1-3',preferCSSPageSize:true,printBackground:true,displayHeaderFooter:true});
+    const box=pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);
+    assert.ok(box && Math.abs(Number(box[1])-148*72/25.4)<2 && Math.abs(Number(box[2])-210*72/25.4)<2);
+    await page.emulateMedia({media:'screen'});
+    await page.evaluate(()=>dispatchEvent(new Event('afterprint')));
+    await go(page,'c866');
+    fixture=JSON.parse(fs.readFileSync(path.join(root,'book/content.json'),'utf8'));
+    const changed=fixture.chapters.find(c=>c.id==='c866');changed.html+='<h2 id="chapter-c866--live-update">更新后的新小节</h2><p>自动更新验证内容。</p>';changed.headings.push({id:'chapter-c866--live-update',level:2,title:'更新后的新小节'});
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(()=>journeyBook.version==='test-update',null,{timeout:120000});
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('journey-book-v1')).position.id),'c866');
+    assert.match(await page.evaluate(()=>journeyBook.data.chapters.find(c=>c.id==='c866').html),/自动更新验证内容/);
+    fixture=null;
+
+    const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+    const touchPage=await touch.newPage();touchPage.on('pageerror',error=>errors.push(error.message));
+    await touchPage.goto(url+'/book/#chapter=c866');await ready(touchPage);
+    const originalIndex=await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex());
+    const cdp=await touch.newCDPSession(touchPage);
+    async function swipe(xs){await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:xs[0],y:330}]});for(const x of xs.slice(1))await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:330}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+    await swipe([340,280,200,120,40]);await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i+1,originalIndex);
+    await swipe([40,100,180,260,340]);await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i,originalIndex);
+    await touch.close();assert.deepEqual(errors,[]);
+    console.log('Book browser checks passed: prepared layouts, complete text, signatures, images, sidebar headings, notes, audio playback, both mobile directions, exact-page PDF, live content updates.');
+  } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { journeyOrder, bookHtml, buildBook } = require('../lib/book.cjs');
+const { journeyOrder, bookHtml, bookHeadings, buildBook } = require('../lib/book.cjs');
 
 test('the book includes every linked post in exact journey-index order, including the itinerary', () => {
   const markdown = fs.readFileSync(path.join(__dirname, '../source/journey/index.md'), 'utf8');
@@ -20,10 +20,36 @@ test('book links, images and footnotes retain their original meaning from a diff
   assert.match(html, /src="\/posts\/a\/photo.jpg"/);
   assert.match(html, /href="#chapter-a--fn:1"/);
   assert.match(html, /id="chapter-a--fn:1"/);
-  assert.doesNotMatch(html, /<link|onerror|style=/);
+  assert.doesNotMatch(html, /<link|onerror/);
+  assert.match(html, /style="width:49%"/);
   assert.match(html, /loading="lazy"/);
 });
 
 test('missing source articles fail the build instead of silently producing an incomplete book', () => {
   assert.throws(() => buildBook('- [missing](../posts/missing/)', [], { url: 'https://kangaroogao.com', author: '作者' }), /找不到/);
+});
+
+test('right aligned signatures and paired image widths remain authored layout', () => {
+  const html = bookHtml('<div style="text-align: right;">2024.1.20<br>于岳阳回广州途中</div><div style="text-align:center;font-size:0"><img src="a.png" style="width:49%;display:inline-block"><img src="b.png" style="width:49%"></div>', 'https://kangaroogao.com/posts/a/', 'a', 'https://kangaroogao.com');
+  assert.match(html, /style="text-align:right">2024.1.20<br>于岳阳回广州途中/);
+  assert.equal((html.match(/width:49%/g) || []).length, 2);
+});
+
+test('APlayer music becomes a local native audio control without executing player scripts', () => {
+  const html = bookHtml('<div id="player" class="aplayer"></div><script>new APlayer({element:document.getElementById("player"),music:{title:"回家",author:"Kenny G",url:"/music/home.mp3"}})</script>', 'https://kangaroogao.com/posts/a/', 'a', 'https://kangaroogao.com');
+  assert.match(html, /<audio controls="" preload="none" src="\/music\/home.mp3"/);
+  assert.match(html, /回家 · Kenny G/);
+  assert.doesNotMatch(html, /<script/);
+});
+
+test('article edits update the book title, text and navigable subheadings without editing book files', () => {
+  const config = { url: 'https://kangaroogao.com', author: '作者' };
+  const original = { abbrlink: 'a', title: '旧题目', permalink: 'https://kangaroogao.com/posts/a/', content: '<h2 id="old">原小节</h2><p>原文</p>' };
+  const before = buildBook('- [索引题目](../posts/a/)', [original], config);
+  const after = buildBook('- [索引题目](../posts/a/)', [{ ...original, title: '新题目', content: '<h2 id="new">新小节</h2><p>更新正文</p>' }], config);
+  assert.equal(after.chapters[0].title, '新题目');
+  assert.match(after.chapters[0].html, /更新正文/);
+  assert.deepEqual(after.chapters[0].headings, [{ id: 'chapter-a--new', level: 2, title: '新小节' }]);
+  assert.notDeepEqual(before, after);
+  assert.deepEqual(bookHeadings('<h3 id="x">行走<strong>小节</strong></h3>'), [{ id: 'x', level: 3, title: '行走小节' }]);
 });

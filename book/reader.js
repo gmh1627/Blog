@@ -3,26 +3,26 @@
   const $ = id => document.getElementById(id);
   const { pageElement, paginateChapter, nextFrame } = window.BookPaginator;
   const storageKey = 'journey-book-v1';
-  let data;
-  let pages = [];
-  let chapterStarts = new Map();
-  let flip;
-  let rendering = false;
-  let renderAgain = false;
-  let layoutKey = '';
-  let size = 17;
-  let lastPosition = { special: 'cover' };
-  let saved = {};
-  let coverId = 'route';
-  try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { /* Private browsing may disable storage. */ }
-  try { coverId = localStorage.getItem('journey-book-cover-v1') || 'route'; } catch { /* Use the original cover. */ }
-  if ([15, 17, 19].includes(saved.size)) size = saved.size;
+  const coverKey = 'journey-book-cover-v2';
+  let data, flip, edition, prepared;
+  let printing = false, usedPrepared = false, coverReady = Promise.resolve();
+  const query = new URLSearchParams(location.search);
+  const prerendering = query.get('prerender') === '1';
+  const preparedMemory = new Map();
+  let pages = [], chapterStarts = new Map(), anchorPages = new Map();
+  let rendering = false, renderAgain = false, checking = false;
+  let layoutKey = '', version = '', size = 14.5, coverId = 'platform';
+  let lastPosition = { special: 'cover' }, saved = {}, pendingPosition;
+  const expanded = new Set();
+  try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { /* Storage is optional. */ }
+  try { coverId = localStorage.getItem(coverKey) || 'platform'; } catch { /* Use the selected default. */ }
+  if ([13, 14.5, 16].includes(saved.size)) size = saved.size;
+  else if ([15, 17, 19].includes(saved.size)) size = ({ 15: 13, 17: 14.5, 19: 16 })[saved.size];
   if (saved.position) lastPosition = saved.position;
-
   const escape = text => String(text).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
-  const mark = (className = '') => `<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/kangaroo.svg#kangaroo"/></svg>`;
+  const mark = className => `<svg class="${className}" viewBox="0 0 100 112" aria-hidden="true"><use href="./assets/kangaroo.svg#kangaroo"/></svg>`;
   function save() {
-    try { localStorage.setItem(storageKey, JSON.stringify({ size, theme: document.body.dataset.theme || 'paper', position: lastPosition })); } catch { /* Reading still works without storage. */ }
+    try { localStorage.setItem(storageKey, JSON.stringify({ size, theme: document.body.dataset.theme || 'paper', position: lastPosition })); } catch { /* Storage is optional. */ }
   }
   function readHash() {
     const hash = new URLSearchParams(location.hash.slice(1));
@@ -44,336 +44,387 @@
   }
   function jump(index) {
     if (!flip || rendering) return;
-    flip.turnToPage(Math.max(0, Math.min(pages.length - 1, index)));
+    flip.turnToPage(Math.max(0, Math.min(pages.length - 1, Number(index) || 0)));
     update();
+  }
+  function navigate(position) {
+    if (rendering) { pendingPosition = position; return; }
+    jump(position.anchor ? anchorPages.get(position.anchor) : findPosition(position));
   }
   function theme(value) {
     document.body.dataset.theme = ['paper', 'white', 'night'].includes(value) ? value : 'paper';
-    document.querySelectorAll('[data-theme]').forEach(button => {
-      if (button.tagName === 'BUTTON') button.setAttribute('aria-pressed', String(button.dataset.theme === document.body.dataset.theme));
-    });
+    document.querySelectorAll('button[data-theme]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.theme === document.body.dataset.theme)));
     save();
   }
   function dimensions() {
-    const mobile = innerWidth < 760;
-    const height = Math.max(490, innerHeight - (mobile ? 277 : 316));
-    const width = Math.floor(Math.min(440, mobile ? innerWidth - 32 : (innerWidth - 120) / 2, height * 140 / 203));
-    return { width, height: Math.round(width * 203 / 140), portrait: mobile };
+    const style = getComputedStyle($('reader-main'));
+    const availableWidth = $('reader-main').clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const portrait = availableWidth < 760;
+    const availableHeight = Math.max(420, innerHeight - $('reading-controls').closest('header').offsetHeight - parseFloat(style.paddingTop) - 58);
+    const profile = (prerendering && query.get('profile')) || (innerWidth < 760 ? 'mobile' : 'desktop');
+    const canonicalWidth = profile === 'mobile' ? 360 : 600;
+    const canonicalHeight = Math.round(canonicalWidth * data.format.height / data.format.width);
+    const width = Math.floor(Math.min(canonicalWidth, availableWidth / (portrait ? 1 : 2), availableHeight * data.format.width / data.format.height));
+    return { width, height: Math.round(width * data.format.height / data.format.width), portrait, profile, canonicalWidth, canonicalHeight };
   }
   function specialPage(name, className, html) {
     const page = pageElement(null, { special: name }, className);
     page.querySelector('.page-body').innerHTML = html;
     return page;
   }
+  function selectedCover() { return data.covers.find(item => item.id === coverId); }
+  function applyArt(art) {
+    const selected = selectedCover();
+    if (selected) {
+      art.style.backgroundImage = `url('./covers/images/${selected.file}')`;
+      art.setAttribute('aria-label', `麦绥莱勒木刻：${selected.label}`);
+      const preload = new Image(); preload.src = `./covers/images/${selected.file}`; coverReady = preload.decode().catch(() => {});
+    } else {
+      art.classList.add('is-route');
+      art.setAttribute('aria-label', '山川等高线与行走路线');
+    }
+  }
+  function coverNoteHtml() {
+    const selected = selectedCover();
+    if (!selected) return '<h2>封面小记</h2><p>山川等高线之间，一条朱红路线串起沿途的停留。</p><p>图形为本书绘制，袋鼠标识寓意行走与相伴。</p>';
+    const sourceTitle = selected.sourceTitle || 'Das Gemeinsame';
+    const sourceUrl = selected.sourceUrl || 'https://www.gutenberg.org/ebooks/49582';
+    const introduction = selected.introduction || selected.note;
+    return `<h2>封面小记</h2><p>${escape(introduction)}</p><p class="cover-credit">封面木刻：弗朗斯·麦绥莱勒<br>选自《${escape(sourceTitle)}》第 ${selected.page} 页。<br>“${escape(selected.label)}”为本书的画面描述名。<br>图像来源：<a href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">Project Gutenberg 数字版</a>。</p>`;
+  }
   function frontMatter() {
-    const selectedCover = data.covers.find(item => item.id === coverId);
     const cover = pageElement(null, { special: 'cover' }, 'cover-page');
     cover.dataset.density = 'hard';
-    cover.innerHTML = `<div class="cover-spine"><span class="spine-title">行旅</span>${mark('spine-mark')}</div><div class="cover-content"><div class="cover-series">A JOURNAL OF PLACES &amp; TIME</div><h1 class="cover-title">行旅</h1><p class="cover-subtitle">游记与行走记录</p><p class="cover-author">${escape(data.author)} 著</p><div class="cover-art" role="img" aria-label="山川等高线与行走路线"></div><div class="cover-imprint"><span>ON THE ROAD<br>2020 — 2026</span>${mark('cover-seal')}</div></div>`;
-    if (selectedCover) {
-      const art = cover.querySelector('.cover-art');
-      art.style.backgroundImage = `url('./covers/images/${selectedCover.file}')`;
-      art.style.margin = 'auto 0 6%';
-      art.style.mixBlendMode = 'multiply';
-      art.style.opacity = '1';
-      art.setAttribute('aria-label', `麦绥莱勒木刻：${selectedCover.label}`);
-    }
-    const title = specialPage('title', 'title-page', `<h1>行旅</h1><p>游记与行走记录</p><span class="title-rule"></span><p class="title-author">${escape(data.author)} 著</p>`);
-    const note = specialPage('note', 'edition-note', `<span class="chapter-kicker">ABOUT THIS EDITION</span><h2>读这本书</h2><p>本书依游记索引的分组与顺序收录 ${data.chapters.length} 篇文章，保留文字、图片、行程表和注释。</p><p>目录可直达篇章，配图可放大。翻动页角、左右滑动，或按方向键继续阅读，进度自动保存在当前浏览器。</p><div class="colophon">${escape(data.title)} · ${escape(data.subtitle)}<br>${escape(data.author)} 著<br>32 开比例 · 140 × 203 mm<br>正文：Noto Serif SC<br>内容随博客更新，页码随屏幕与字号调整。</div>`);
-    if (selectedCover) note.querySelector('.colophon').insertAdjacentHTML('beforeend', '<br>封面木刻：Frans Masereel<br>《Das Gemeinsame》插图，Project Gutenberg 数字版。');
-    return [cover, title, note];
+    cover.innerHTML = `<div class="cover-spine"><span class="spine-title">行旅</span>${mark('spine-mark')}</div><div class="cover-content"><h1 class="cover-title">行旅</h1><p class="cover-author">${escape(data.author)} 著</p><div class="cover-art" role="img"></div><div class="cover-imprint">${mark('cover-seal')}</div></div>`;
+    applyArt(cover.querySelector('.cover-art'));
+    const information = specialPage('information', 'book-information', `<h2>行旅</h2><p class="edition-details">${escape(data.author)} 著<br>${data.chapters.length} 篇 · 约 ${(data.words / 10000).toFixed(1)} 万字<br>880 × 1230 mm · 32 开<br>成品 148 × 210 mm</p><div class="cover-description">${coverNoteHtml()}</div>`);
+    return [cover, information];
   }
-  function makeToc(chapters) {
+  async function cachedLayout(key, value) {
+    try {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('journey-book-layouts', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('layouts');
+        request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const transaction = db.transaction('layouts', value ? 'readwrite' : 'readonly');
+          const store = transaction.objectStore('layouts');
+          const request = value ? store.put(value, key) : store.get(key);
+          request.onsuccess = () => resolve(value || request.result); request.onerror = () => reject(request.error);
+        });
+      } finally { db.close(); }
+    } catch { return null; }
+  }
+  async function preparedLayout(profile) {
+    if (prerendering) return null;
+    const key = `${version}/${profile}/${size}`;
+    if (preparedMemory.has(key)) return preparedMemory.get(key);
+    let pack = await cachedLayout(key);
+    if (!pack && size === 14.5 && edition?.layouts?.[profile]) {
+      try { const response = await fetch(edition.layouts[profile]); if (response.ok) pack = await response.json(); } catch { /* Fall back to live pagination. */ }
+    }
+    if (pack) preparedMemory.set(key, pack);
+    return pack;
+  }
+  function makeToc() {
     const result = [];
-    const mount = $('measure');
-    let page;
-    let body;
-    let group;
+    let page, body, group;
     function newPage() {
-      page = specialPage('toc-' + result.length, 'printed-toc', `<h2>目录${result.length ? ' · 续' : ''}</h2>`);
+      page = specialPage('toc-' + result.length, 'printed-toc', '<h2>目录</h2>');
       result.push(page);
-      mount.replaceChildren(page);
+      $('measure').replaceChildren(page);
       body = page.querySelector('.page-body');
       group = null;
     }
     newPage();
-    for (const chapter of chapters) {
+    for (const chapter of data.chapters) {
       let label;
       if (group !== chapter.group) {
-        label = document.createElement('div');
-        label.className = 'toc-group';
-        label.textContent = chapter.group;
-        body.append(label);
+        label = document.createElement('div'); label.className = 'toc-group'; label.textContent = chapter.group; body.append(label);
       }
       const link = document.createElement('a');
-      link.href = '#chapter=' + chapter.id;
-      link.dataset.chapter = chapter.id;
-      link.innerHTML = `<span>${escape(chapter.title)}</span><span data-toc-page="${chapter.id}">000</span>`;
+      link.href = '#chapter=' + chapter.id; link.dataset.chapter = chapter.id;
+      link.innerHTML = `<span>${escape(chapter.title)}</span><span data-toc-page="${chapter.id}">00000</span>`;
       body.append(link);
       if (body.scrollHeight > body.clientHeight + 1) {
-        link.remove();
-        label?.remove();
-        newPage();
-        label = document.createElement('div');
-        label.className = 'toc-group';
-        label.textContent = chapter.group;
-        body.append(label, link);
+        link.remove(); label?.remove(); newPage();
+        label = document.createElement('div'); label.className = 'toc-group'; label.textContent = chapter.group; body.append(label, link);
       }
       group = chapter.group;
     }
     return result;
   }
-  function buildContents(query = '') {
-    const nav = $('chapter-list');
-    nav.replaceChildren();
-    const cover = document.createElement('button');
-    cover.type = 'button';
-    cover.className = 'contents-entry';
-    cover.innerHTML = '<span>—</span><span>封面</span><span>1</span>';
-    cover.onclick = () => { jump(0); $('contents').close(); };
-    nav.append(cover);
-    let group;
-    let section;
-    let matched = 0;
+  function buildContents(query = $('chapter-search').value) {
+    const nav = $('chapter-list'); nav.replaceChildren();
+    const cover = document.createElement('button'); cover.type = 'button'; cover.className = 'contents-entry';
+    cover.innerHTML = '<span class="chapter-title">封面</span><span class="chapter-page">1</span>';
+    cover.onclick = () => navigate({ special: 'cover' }); nav.append(cover);
+    const search = query.trim().toLowerCase();
+    let group, section, matched = 0;
     for (const chapter of data.chapters) {
-      if (!chapter.title.toLowerCase().includes(query.trim().toLowerCase())) continue;
+      const headings = chapter.headings || [];
+      const matchesTitle = chapter.title.toLowerCase().includes(search);
+      const matchesHeading = headings.some(heading => heading.title.toLowerCase().includes(search));
+      if (!matchesTitle && !matchesHeading) continue;
       matched++;
       if (group !== chapter.group) {
-        section = document.createElement('section');
-        section.className = 'contents-group';
-        const heading = document.createElement('h3');
-        heading.textContent = chapter.group;
-        section.append(heading);
-        nav.append(section);
-        group = chapter.group;
+        section = document.createElement('section'); section.className = 'contents-group';
+        const heading = document.createElement('h3'); heading.textContent = chapter.group; section.append(heading); nav.append(section); group = chapter.group;
       }
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'contents-entry';
-      button.dataset.chapter = chapter.id;
-      button.innerHTML = `<span>${String(chapter.number).padStart(2, '0')}</span><span>${escape(chapter.title)}</span><span>${chapterStarts.get(chapter.id) + 1}</span>`;
-      button.onclick = () => { jump(chapterStarts.get(chapter.id)); $('contents').close(); };
+      const open = expanded.has(chapter.id) || Boolean(search && matchesHeading);
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'contents-entry'; button.dataset.chapter = chapter.id;
+      button.innerHTML = `<span class="expand-mark" aria-hidden="true">${headings.length ? '›' : ''}</span><span class="chapter-title">${escape(chapter.title)}</span><span class="chapter-page">${chapterStarts.get(chapter.id) + 1}</span>`;
+      button.setAttribute('aria-current', String(lastPosition.id === chapter.id));
+      if (headings.length) { button.setAttribute('aria-expanded', String(open)); button.setAttribute('aria-controls', 'subheadings-' + chapter.id); }
+      button.onclick = () => {
+        if (headings.length) { if (expanded.has(chapter.id)) expanded.delete(chapter.id); else expanded.add(chapter.id); }
+        navigate({ id: chapter.id, block: 0, offset: 0 }); buildContents();
+      };
       section.append(button);
+      if (headings.length) {
+        const children = document.createElement('div'); children.className = 'chapter-subheadings'; children.id = 'subheadings-' + chapter.id; children.hidden = !open;
+        const minLevel = Math.min(...headings.map(heading => heading.level));
+        for (const heading of headings) {
+          if (search && !matchesTitle && !heading.title.toLowerCase().includes(search)) continue;
+          const child = document.createElement('button'); child.type = 'button'; child.className = 'subheading-entry'; child.textContent = heading.title; child.dataset.anchor = heading.id;
+          child.style.setProperty('--heading-depth', Math.min(3, heading.level - minLevel));
+          child.onclick = () => navigate({ anchor: heading.id });
+          children.append(child);
+        }
+        section.append(children);
+      }
     }
-    if (!matched) {
-      const message = document.createElement('p');
-      message.className = 'contents-note';
-      message.textContent = '没有找到这个篇名。';
-      nav.append(message);
-    }
+    if (!matched) { const message = document.createElement('p'); message.className = 'contents-note'; message.textContent = '没有找到相关篇名或小标题。'; nav.append(message); }
   }
   function update() {
-    if (!flip || !pages.length) return;
-    const index = flip.getCurrentPageIndex();
-    const portrait = flip.getOrientation() === 'portrait';
-    $('book-stage').classList.toggle('is-cover', index === 0);
-    $('book-stage').classList.toggle('is-portrait', portrait);
-    const left = pages[index];
-    const right = !portrait && index > 0 ? pages[index + 1] : null;
+    if (rendering || !flip || !pages.length) return;
+    $('footnote-tooltip').hidden = true;
+    const index = flip.getCurrentPageIndex(), portrait = flip.getOrientation() === 'portrait';
+    $('book-stage').classList.toggle('is-cover', index === 0); $('book-stage').classList.toggle('is-portrait', portrait);
+    const left = pages[index], right = !portrait && index > 0 ? pages[index + 1] : null;
     const current = right?.bookLocation.id && right.bookLocation.id !== left.bookLocation.id ? right : left;
     lastPosition = current.bookLocation;
     const chapter = data.chapters.find(item => item.id === lastPosition.id);
-    $('chapter-caption').textContent = chapter ? `${chapter.group} / ${chapter.title}` : lastPosition.special?.startsWith('toc') ? '目录' : '一本关于行走的书';
-    $('page-input').value = String(index + 1);
-    $('page-count').textContent = String(pages.length);
-    $('page-input').max = String(pages.length);
-    $('book-progress').max = String(pages.length - 1);
-    $('book-progress').value = String(index);
+    $('page-input').value = String(index + 1); $('page-count').textContent = String(pages.length); $('page-input').max = String(pages.length);
+    $('book-progress').max = String(pages.length - 1); $('book-progress').value = String(index);
     $('reading-percent').textContent = Math.round(index / (pages.length - 1) * 100) + '%';
-    $('previous-page').disabled = index === 0;
-    $('next-page').disabled = index >= pages.length - (portrait ? 1 : 2);
+    $('book-statistics').textContent = `${data.chapters.length} 篇 · ${(data.words / 10000).toFixed(1)} 万字`;
+    $('previous-page').disabled = index === 0; $('next-page').disabled = index >= pages.length - (portrait ? 1 : 2);
     $('reader-status').textContent = `第 ${index + 1} 页，共 ${pages.length} 页${chapter ? '，' + chapter.title : ''}`;
-    for (const page of pages) {
-      const pageIndex = Number(page.dataset.pageIndex);
+    for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
       const visible = pageIndex === index || (!portrait && index > 0 && pageIndex === index + 1);
-      page.inert = !visible;
-      page.setAttribute('aria-hidden', String(!visible));
+      pages[pageIndex].inert = !visible; pages[pageIndex].setAttribute('aria-hidden', String(!visible));
     }
     for (const entry of $('chapter-list').querySelectorAll('[data-chapter]')) entry.setAttribute('aria-current', String(entry.dataset.chapter === lastPosition.id));
-    // Chapter/block coordinates survive repagination and work as shareable URLs.
-    const hash = lastPosition.id
-      ? new URLSearchParams({ chapter: lastPosition.id, block: lastPosition.block, offset: lastPosition.offset })
-      : new URLSearchParams({ special: lastPosition.special || 'cover' });
-    history.replaceState(null, '', '#' + hash);
-    save();
+    const hash = lastPosition.id ? new URLSearchParams({ chapter: lastPosition.id, block: lastPosition.block, offset: lastPosition.offset }) : new URLSearchParams({ special: lastPosition.special || 'cover' });
+    history.replaceState(null, '', '#' + hash); save();
   }
   async function render(position = lastPosition) {
     if (rendering) { renderAgain = true; return; }
-    const dim = dimensions();
-    const key = `${dim.width}/${dim.height}/${size}`;
-    if (key === layoutKey && flip) return;
+    const dim = dimensions(), displayKey = `${dim.width}/${dim.height}/${size}`;
+    const key = `${dim.profile}/${size}/${version}/${coverId}`;
+    const reuse = key === layoutKey && pages.length;
+    if (reuse && document.body.dataset.layout === displayKey && flip) return;
     rendering = true;
-    $('loading').hidden = false;
-    $('book-stage').classList.remove('ready');
     $('book-stage').setAttribute('aria-busy', 'true');
-    $('reader-bottom').hidden = true;
-    if (flip) {
-      flip.destroy();
-      const book = document.createElement('div');
-      book.id = 'book';
-      book.setAttribute('aria-label', '书页');
-      $('book-stage').append(book);
-      flip = null;
-    }
+    if (!reuse) { $('loading').hidden = false; $('book-stage').classList.remove('ready'); $('reader-bottom').hidden = true; }
+    if (flip) { flip.destroy(); const book = document.createElement('div'); book.id = 'book'; book.setAttribute('aria-label', '书页'); $('book-stage').append(book); flip = null; }
     const root = document.documentElement;
-    root.style.setProperty('--page-width', dim.width + 'px');
-    root.style.setProperty('--page-height', dim.height + 'px');
-    root.style.setProperty('--page-pad', Math.round(dim.width * .093) + 'px');
-    root.style.setProperty('--body-size', size + 'px');
-    await nextFrame();
-    const front = frontMatter();
-    const toc = makeToc(data.chapters);
-    pages = [...front, ...toc];
-    chapterStarts = new Map();
-    for (const chapter of data.chapters) {
-      $('loading-message').textContent = `正在排版 ${String(chapter.number).padStart(2, '0')} / ${data.chapters.length} · ${chapter.title}`;
-      chapterStarts.set(chapter.id, pages.length);
-      const result = await paginateChapter(chapter, $('measure'));
-      pages.push(...result.pages);
+    document.body.dataset.profile = dim.profile;
+    root.style.setProperty('--page-width', dim.canonicalWidth + 'px'); root.style.setProperty('--page-height', dim.canonicalHeight + 'px');
+    root.style.setProperty('--display-page-width', dim.width + 'px'); root.style.setProperty('--display-page-height', dim.height + 'px');
+    root.style.setProperty('--render-scale', dim.width / dim.canonicalWidth);
+    root.style.setProperty('--page-pad', Math.round(dim.canonicalWidth * .08) + 'px'); root.style.setProperty('--body-size', size + 'px');
+    if (!reuse) {
       await nextFrame();
-    }
-    // An even number of leaves lets the back cover finish the final spread.
-    if (pages.length % 2 === 0) pages.push(specialPage('blank', '', ''));
-    const end = specialPage('end', 'end-page', `<h2>行旅未完</h2><p>路还在继续，文字也在继续。</p><img src="./assets/kangaroo.svg" alt="袋鼠标识"><p>${escape(data.author)}</p>`);
-    end.dataset.density = 'hard';
-    pages.push(end);
-    for (let index = 0; index < pages.length; index++) {
-      const page = pages[index];
-      page.dataset.pageIndex = String(index);
-      page.setAttribute('aria-label', `第 ${index + 1} 页`);
-      const number = page.querySelector('.page-number');
-      if (number) number.textContent = String(index + 1);
-      page.querySelectorAll('[data-toc-page]').forEach(span => { span.textContent = String(chapterStarts.get(span.dataset.tocPage) + 1); });
+      const pack = await preparedLayout(dim.profile);
+      usedPrepared = Boolean(pack);
+      prepared = { profile: dim.profile, size, width: dim.canonicalWidth, height: dim.canonicalHeight, chapters: [] };
+      pages = [...frontMatter(), ...makeToc()]; chapterStarts = new Map(); anchorPages = new Map();
+      for (const chapter of data.chapters) {
+        $('loading-message').textContent = `正在排版 ${chapter.number} / ${data.chapters.length}`;
+        chapterStarts.set(chapter.id, pages.length);
+        const cached = pack?.chapters.find(item => item.id === chapter.id);
+        let chapterPages;
+        if (cached) chapterPages = cached.pages.map(item => {
+          const template = document.createElement('template'); template.innerHTML = item.html;
+          const page = template.content.firstElementChild; page.bookLocation = item.location; return page;
+        });
+        else { chapterPages = (await paginateChapter(chapter, $('measure'))).pages; await nextFrame(); }
+        prepared.chapters.push(cached || { id: chapter.id, pages: chapterPages.map(page => ({ location: page.bookLocation, html: page.outerHTML })) });
+        pages.push(...chapterPages);
+      }
+      if (!prerendering) { const cacheKey = `${version}/${dim.profile}/${size}`; preparedMemory.set(cacheKey, prepared); void cachedLayout(cacheKey, prepared); }
+      if (pages.length % 2 === 0) pages.push(specialPage('blank', '', ''));
+      const end = specialPage('end', 'end-page', mark('end-mark')); end.dataset.density = 'hard'; pages.push(end);
+      for (let index = 0; index < pages.length; index++) {
+        const page = pages[index]; page.dataset.pageIndex = String(index); page.setAttribute('aria-label', `第 ${index + 1} 页`);
+        const number = page.querySelector('.page-number'); if (number) number.textContent = String(index + 1);
+        page.querySelectorAll('[data-toc-page]').forEach(span => { span.textContent = String(chapterStarts.get(span.dataset.tocPage) + 1); });
+        page.querySelectorAll('[id]').forEach(element => { if (!anchorPages.has(element.id)) anchorPages.set(element.id, index); });
+      }
     }
     $('measure').replaceChildren();
-    $('book').replaceChildren(...pages);
-    $('book').style.width = dim.width * (dim.portrait ? 1 : 2) + 'px';
-    $('book').style.height = dim.height + 'px';
-    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    flip = new St.PageFlip($('book'), {
-      width: dim.width, height: dim.height, size: 'fixed',
-      showCover: true, usePortrait: true, autoSize: false,
-      maxShadowOpacity: .18, flippingTime: reduceMotion ? 1 : 650,
-      mobileScrollSupport: false, swipeDistance: 35, showPageCorners: !reduceMotion,
-      disableFlipByClick: true, clickEventForward: true,
-    });
-    flip.on('flip', update);
-    flip.on('changeOrientation', update);
-    flip.loadFromHTML(pages);
-    rendering = false;
-    layoutKey = key;
-    jump(findPosition(position));
-    buildContents($('chapter-search').value);
-    update();
-    $('loading').hidden = true;
-    $('reader-bottom').hidden = false;
-    $('book-stage').classList.add('ready');
-    $('book-stage').setAttribute('aria-busy', 'false');
+    const sheets = pages.map(page => { const sheet = document.createElement('div'); sheet.className = 'book-sheet'; sheet.append(page); if (page.dataset.density) sheet.dataset.density = page.dataset.density; return sheet; });
+    $('book').replaceChildren(...sheets); $('book').style.width = dim.width * (dim.portrait ? 1 : 2) + 'px'; $('book').style.height = dim.height + 'px';
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    flip = new St.PageFlip($('book'), { width: dim.width, height: dim.height, size: 'fixed', showCover: true, usePortrait: true, autoSize: false, useMouseEvents: !dim.portrait, maxShadowOpacity: .18, flippingTime: reduced ? 1 : 600, mobileScrollSupport: false, swipeDistance: 35, showPageCorners: !reduced && !dim.portrait, disableFlipByClick: true, clickEventForward: true });
+    flip.on('flip', update); flip.on('changeOrientation', update); flip.loadFromHTML(sheets);
+    rendering = false; layoutKey = key;
+    const destination = pendingPosition || position; pendingPosition = null; navigate(destination); buildContents(); update();
+    $('loading').hidden = true; $('reader-bottom').hidden = false; $('book-stage').classList.add('ready'); $('book-stage').setAttribute('aria-busy', 'false');
     document.querySelectorAll('[data-size]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.size) === size)));
-    window.journeyBook = { data, pages, flip, chapterStarts, findPosition };
-    document.body.dataset.layout = key;
+    document.body.dataset.layout = displayKey;
+    window.journeyBook = { data, pages, flip, chapterStarts, anchorPages, findPosition, version, prepared, prebuilt: usedPrepared };
     if (renderAgain) { renderAgain = false; await render(); }
   }
+  function setContentsOpen(open) {
+    $('contents').hidden = !open; document.body.classList.toggle('contents-open', open); $('open-contents').setAttribute('aria-expanded', String(open));
+    if (data) render().catch(showError);
+  }
   function preparePrint() {
-    if ($('print-edition').children.length || !data) return;
-    const cover = document.createElement('div');
-    cover.className = 'print-cover';
-    cover.innerHTML = `<h1>行旅</h1><p>游记与行走记录</p><p>${escape(data.author)} 著</p>${mark('spine-mark')}<div class="cover-art"></div>`;
-    const selectedCover = data.covers.find(item => item.id === coverId);
-    if (selectedCover) {
-      cover.querySelector('.cover-art').style.backgroundImage = `url('./covers/images/${selectedCover.file}')`;
-      cover.querySelector('.cover-art').style.mixBlendMode = 'multiply';
-      cover.insertAdjacentHTML('beforeend', '<small class="print-art-credit">封面木刻：Frans Masereel ·《Das Gemeinsame》插图<br>图像来源：Project Gutenberg</small>');
-    }
-    $('print-edition').append(cover);
-    const contents = document.createElement('section');
-    contents.innerHTML = '<h1>目录</h1>' + data.chapters.map(chapter => `<p>${escape(chapter.group)} / ${escape(chapter.title)}</p>`).join('');
-    $('print-edition').append(contents);
-    for (const chapter of data.chapters) {
-      const section = document.createElement('section');
-      section.innerHTML = `<h1>${escape(chapter.title)}</h1>` + chapter.html;
-      section.querySelectorAll('details').forEach(details => { details.open = true; });
-      for (const list of section.querySelectorAll('ol')) {
-        if ([...list.children].some(item => item.id.includes('--fn:'))) list.classList.add('footnote-list');
-      }
-      section.querySelectorAll('[id]').forEach(element => { element.id = 'print-' + element.id; });
-      section.querySelectorAll('a[href^="#"]').forEach(link => { link.setAttribute('href', '#print-' + link.getAttribute('href').slice(1)); });
-      $('print-edition').append(section);
+    if (!pages.length || rendering) return;
+    printing = true;
+    const output = $('print-edition'); output.replaceChildren();
+    const style = getComputedStyle(document.documentElement);
+    for (const name of ['--page-width', '--page-height', '--page-pad', '--body-size']) output.style.setProperty(name, style.getPropertyValue(name));
+    output.style.setProperty('--ink', '#302e2a'); output.style.setProperty('--paper', '#f7f3e9'); output.style.setProperty('--muted', '#827c70'); output.style.setProperty('--line', '#ccc6ba'); output.style.setProperty('--accent', '#984937');
+    const scale = Math.min((data.format.width * 96 / 25.4) / parseFloat(style.getPropertyValue('--page-width')), (data.format.height * 96 / 25.4) / parseFloat(style.getPropertyValue('--page-height')));
+    for (const page of pages) {
+      const sheet = document.createElement('div'); sheet.className = 'print-sheet';
+      const copy = page.cloneNode(true); copy.inert = false; copy.removeAttribute('aria-hidden'); copy.removeAttribute('style');
+      copy.style.zoom = String(scale);
+      copy.querySelectorAll('[id]').forEach(element => { element.id = 'print-' + element.id; });
+      copy.querySelectorAll('a[data-chapter]').forEach(link => link.setAttribute('href', '#book-chapter-' + link.dataset.chapter));
+      copy.querySelectorAll('a[href^="#"]').forEach(link => link.setAttribute('href', '#print-' + link.getAttribute('href').slice(1)));
+      copy.querySelectorAll('img').forEach(image => { image.loading = 'eager'; });
+      sheet.append(copy); output.append(sheet);
     }
   }
-  $('open-contents').onclick = () => { $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', 'false'); $('contents').showModal(); };
-  $('close-contents').onclick = () => $('contents').close();
-  $('contents').addEventListener('click', event => { if (event.target === $('contents') && event.clientX > $('contents').getBoundingClientRect().right) $('contents').close(); });
+  async function manifest() {
+    const response = await fetch('./manifest.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Book manifest unavailable');
+    return response.json();
+  }
+  async function loadContent(url) {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Book content unavailable: ' + response.status);
+    const book = await response.json();
+    if (!book.chapters?.length || !book.format) throw new Error('Invalid book content');
+    return book;
+  }
+  async function checkForUpdates() {
+    if (checking || rendering || !data || document.visibilityState === 'hidden') return;
+    checking = true;
+    try {
+      const latest = await manifest();
+      if (latest.version !== version) {
+        const fresh = await loadContent(latest.content);
+        const position = lastPosition;
+        data = fresh; edition = latest; version = latest.version; $('print-edition').replaceChildren();
+        await render(position); $('reader-status').textContent = '书籍内容已更新。';
+      }
+    } catch { /* A failed background request keeps the current edition readable. */ }
+    finally { checking = false; }
+  }
+  $('open-contents').onclick = () => { $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', 'false'); setContentsOpen($('contents').hidden); };
+  $('close-contents').onclick = () => setContentsOpen(false);
   $('chapter-search').oninput = event => buildContents(event.target.value);
   $('open-settings').onclick = () => { $('settings').hidden = !$('settings').hidden; $('open-settings').setAttribute('aria-expanded', String(!$('settings').hidden)); };
-  document.addEventListener('click', event => {
-    if (!event.target.closest('#settings,#open-settings')) { $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', 'false'); }
-  });
+  document.addEventListener('click', event => { if (!event.target.closest('#settings,#open-settings')) { $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', 'false'); } });
   for (const button of document.querySelectorAll('[data-size]')) button.onclick = () => { size = Number(button.dataset.size); save(); render().catch(showError); };
   for (const button of document.querySelectorAll('button[data-theme]')) button.onclick = () => theme(button.dataset.theme);
-  $('previous-page').onclick = () => { if (!rendering) flip?.flipPrev(); };
-  $('next-page').onclick = () => { if (!rendering) flip?.flipNext(); };
+  function changePage(direction) {
+    if (rendering || !flip) return;
+    if (flip.getOrientation() === 'portrait') jump(flip.getCurrentPageIndex() + direction);
+    else if (direction < 0) flip.flipPrev(); else flip.flipNext();
+  }
+  $('previous-page').onclick = () => changePage(-1); $('next-page').onclick = () => changePage(1);
   $('page-form').onsubmit = event => { event.preventDefault(); jump(Number($('page-input').value) - 1); $('page-input').blur(); };
   $('book-progress').oninput = event => jump(Number(event.target.value));
-  $('fullscreen').onclick = async () => {
-    try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { $('reader-status').textContent = '当前浏览器不支持全屏阅读。'; }
-  };
+  $('fullscreen').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { $('reader-status').textContent = '当前浏览器不支持全屏阅读。'; } };
   $('close-image').onclick = () => { $('image-dialog').close(); $('large-image').removeAttribute('src'); };
   $('book-stage').addEventListener('click', event => {
     const image = event.target.closest('.page-body img');
-    if (image) {
-      $('large-image').src = image.src;
-      $('large-image').alt = image.alt;
-      $('image-caption').textContent = image.alt;
-      $('image-original').href = image.src;
-      $('image-dialog').showModal();
-      return;
-    }
-    const anchor = event.target.closest('a');
-    if (!anchor) return;
+    if (image) { $('large-image').src = image.src; $('large-image').alt = image.alt; $('image-caption').textContent = image.alt; $('image-original').href = image.src; $('image-dialog').showModal(); return; }
+    const anchor = event.target.closest('a'); if (!anchor) return;
     if (anchor.dataset.chapter) { event.preventDefault(); jump(chapterStarts.get(anchor.dataset.chapter)); return; }
-    const url = new URL(anchor.href);
-    const id = url.pathname.match(/^\/posts\/([^/]+)\//)?.[1];
-    const target = anchor.getAttribute('href').startsWith('#chapter-') ? decodeURIComponent(url.hash.slice(1))
-      : id && url.hash ? `chapter-${id}--${decodeURIComponent(url.hash.slice(1))}` : null;
-    if (target) {
-      const index = pages.findIndex(page => page.querySelector('#' + CSS.escape(target)));
-      if (index >= 0) { event.preventDefault(); jump(index); return; }
-    }
+    const url = new URL(anchor.href), id = url.pathname.match(/^\/posts\/([^/]+)\//)?.[1];
+    const target = anchor.getAttribute('href').startsWith('#chapter-') ? decodeURIComponent(url.hash.slice(1)) : id && url.hash ? `chapter-${id}--${decodeURIComponent(url.hash.slice(1))}` : null;
+    if (target && anchorPages.has(target)) { event.preventDefault(); jump(anchorPages.get(target)); return; }
     if (id && chapterStarts.has(id) && !url.hash) { event.preventDefault(); jump(chapterStarts.get(id)); }
   });
   document.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]') || event.target.closest('input,textarea,select,button,a')) return;
+    if (event.key === 'Escape') { setContentsOpen(false); $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', 'false'); }
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]') || event.target.closest('input,textarea,select,button,a,audio,video')) return;
     if (['ArrowRight', 'ArrowLeft', ' ', 'Home', 'End'].includes(event.key)) {
-      event.preventDefault();
-      if (rendering || !flip) return;
-      if (event.key === 'Home') jump(0);
-      else if (event.key === 'End') jump(pages.length - 1);
-      else if (event.key === 'ArrowLeft' || (event.key === ' ' && event.shiftKey)) flip.flipPrev();
-      else flip.flipNext();
+      event.preventDefault(); if (rendering || !flip) return;
+      if (event.key === 'Home') jump(0); else if (event.key === 'End') jump(pages.length - 1);
+      else if (event.key === 'ArrowLeft' || (event.key === ' ' && event.shiftKey)) changePage(-1); else changePage(1);
     }
   });
   let resizeTimer;
-  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => render().catch(showError), 250); });
-  window.addEventListener('hashchange', () => { const position = readHash(); if (position && flip) jump(findPosition(position)); });
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (data && !printing) render().catch(showError); }, 200); });
+  window.addEventListener('hashchange', () => { const position = readHash(); if (position && flip) navigate(position); });
   window.addEventListener('beforeprint', preparePrint);
-  $('print-book').onclick = () => { preparePrint(); window.print(); };
+  $('print-book').onclick = async () => {
+    const button = $('print-book'); button.disabled = true; button.textContent = '正在准备书页……';
+    try {
+      preparePrint();
+      await Promise.all([coverReady, ...[...$('print-edition').querySelectorAll('img')].map(image => image.decode().catch(() => {}))]);
+      window.print();
+    } finally { button.disabled = false; button.textContent = '打印 / 另存为 PDF ↗'; }
+  };
+  window.addEventListener('afterprint', () => { printing = false; });
+  document.addEventListener('visibilitychange', checkForUpdates); window.addEventListener('online', checkForUpdates);
+  let swipeStart;
+  $('book-stage').addEventListener('pointerdown', event => {
+    if (flip?.getOrientation() === 'portrait' && !event.target.closest('a,button,input,audio,video')) swipeStart = { x: event.clientX, y: event.clientY };
+  });
+  $('book-stage').addEventListener('pointerup', event => {
+    if (!swipeStart) return;
+    const dx = event.clientX - swipeStart.x, dy = event.clientY - swipeStart.y; swipeStart = null;
+    if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) changePage(dx > 0 ? -1 : 1);
+  });
+  $('book-stage').addEventListener('pointercancel', () => { swipeStart = null; });
+  document.addEventListener('play', event => {
+    if (event.target.tagName === 'AUDIO') document.querySelectorAll('audio').forEach(audio => { if (audio !== event.target) audio.pause(); });
+  }, true);
+  let tooltipTimer;
+  function hideNote() { tooltipTimer = setTimeout(() => { $('footnote-tooltip').hidden = true; }, 100); }
+  function showNote(anchor) {
+    const href = anchor.getAttribute('href');
+    if (!href?.startsWith('#chapter-') || !href.includes('--fn:')) return;
+    const target = document.getElementById(decodeURIComponent(href.slice(1)));
+    const text = anchor.querySelector('[aria-label]')?.getAttribute('aria-label') || target?.textContent.replace(/↩/g, '').trim();
+    if (!text) return;
+    clearTimeout(tooltipTimer);
+    const popup = $('footnote-tooltip'); popup.textContent = text; popup.hidden = false;
+    const rect = anchor.getBoundingClientRect(), box = popup.getBoundingClientRect();
+    popup.style.left = Math.max(12, Math.min(innerWidth - box.width - 12, rect.left - box.width / 2 + rect.width / 2)) + 'px';
+    popup.style.top = Math.max(10, rect.bottom + box.height + 14 < innerHeight ? rect.bottom + 8 : rect.top - box.height - 8) + 'px';
+    anchor.setAttribute('aria-describedby', 'footnote-tooltip');
+  }
+  $('book-stage').addEventListener('pointerover', event => { const anchor = event.target.closest('sup a, a[rel="footnote"]'); if (anchor) showNote(anchor); });
+  $('book-stage').addEventListener('pointerout', event => { if (event.target.closest('sup a, a[rel="footnote"]')) hideNote(); });
+  $('book-stage').addEventListener('focusin', event => { const anchor = event.target.closest('sup a, a[rel="footnote"]'); if (anchor) showNote(anchor); });
+  $('book-stage').addEventListener('focusout', hideNote);
+  $('footnote-tooltip').onpointerenter = () => clearTimeout(tooltipTimer); $('footnote-tooltip').onpointerleave = hideNote;
   function showError(error) {
-    rendering = false;
-    console.error(error);
-    $('loading').hidden = false;
-    $('loading').classList.add('error');
+    rendering = false; console.error(error); $('loading').hidden = false; $('loading').classList.add('error');
     $('loading-message').innerHTML = '书页暂时未能打开。请刷新重试，或前往<a href="/journey/">游记索引</a>阅读原文。';
   }
   async function start() {
-    const response = await fetch(document.body.dataset.content);
-    if (!response.ok) throw new Error('Book content request failed: ' + response.status);
-    data = await response.json();
+    let latest;
+    try { latest = await manifest(); } catch { latest = { version: document.body.dataset.version, content: document.body.dataset.content }; }
+    data = await loadContent(latest.content); edition = latest; version = latest.version;
     lastPosition = readHash() || lastPosition;
+    if (lastPosition.id) expanded.add(lastPosition.id);
     theme(saved.theme || 'paper');
-    await document.fonts.load('17px "Journey Serif"');
-    await document.fonts.ready;
-    await render(lastPosition);
+    await document.fonts.load('14.5px "Journey Serif"'); await document.fonts.ready; await render(lastPosition);
+    setInterval(checkForUpdates, 60000);
   }
   start().catch(showError);
 })();

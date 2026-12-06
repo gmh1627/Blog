@@ -1,12 +1,18 @@
 [
   {"id":"train","file":"007.jpg","label":"夜行列车","page":7,"note":"最贴合铁路旅行：速度、夜色与远方，横幅构图适合放在封面下半部。"},
   {"id":"bridge","file":"017.jpg","label":"桥与城市","page":17,"note":"城市灯火和桥梁的几何线条，呼应大城小事与都市漫游。"},
-  {"id":"platform","file":"018.jpg","label":"站台一瞥","page":18,"note":"人物与列车的安静关系，适合一本文字为主、偶有图像的游记。"},
+  {"id":"platform","file":"018.jpg","label":"站台列车","page":18,"note":"人物与列车的安静关系，适合一本文字为主的游记。","introduction":"旅人经过停靠的列车，站台上的一瞬连接起出发与停留。麦绥莱勒以简洁的黑白线条，将日常行走留在画面里，也呼应了书中一次次乘车、抵达与回望。"},
   {"id":"crossing","file":"021.jpg","label":"过桥的人","page":21,"note":"道路的纵深与独行者的背影，能直接传达行走与回望的主题。"},
   {"id":"river","file":"037.jpg","label":"河岸独行","page":37,"note":"弯曲河流与远方村镇，适合江南、河西和沿途停留的叙事。"},
   {"id":"lane","file":"049.jpg","label":"夜归街巷","page":49,"note":"黑白对比很强，安静又有故事感，呼应游记里的夜路与小城。"},
   {"id":"trees","file":"057.jpg","label":"树下行人","page":57,"note":"高树、围墙与小小的人物，收束成一幅有书卷气的街景。"},
   {"id":"garden","file":"079.jpg","label":"林间居所","page":79,"note":"植物包围着屋宇与小径，画面舒展，适合较温和的封面。"},
   {"id":"streets","file":"154.jpg","label":"城市岔路","page":154,"note":"俯瞰街道与行人，结构清楚，和旅行中不断选择方向的感觉相近。"},
-  {"id":"landscape","file":"158.jpg","label":"林间远眺","page":158,"note":"树林、田野与远方天际，最适合偏山川风物、简洁疏朗的方案。"}
+  {"id":"landscape","file":"158.jpg","label":"林间远眺","page":158,"note":"树林、田野与远方天际，适合偏山川风物、简洁疏朗的方案。"},
+  {"id":"bench","file":"029.jpg","label":"园中长椅","page":29,"note":"树影与长椅构成停留的片刻，呼应旅行中偶然的休息。"},
+  {"id":"street-bus","file":"175.jpg","label":"街头客车","page":175,"note":"客车经过城市街道，带着日常交通与老城街景的气息。"},
+  {"id":"bookshop","file":"peter-037.jpg","label":"书店橱窗","page":37,"sourceTitle":"Peter und Lutz","sourceId":"47713","sourceUrl":"https://www.gutenberg.org/ebooks/47713","note":"街边书店的橱窗连接阅读与行走，画面有安静的生活感。"},
+  {"id":"street-painter","file":"peter-103.jpg","label":"街头画架","page":103,"sourceTitle":"Peter und Lutz","sourceId":"47713","sourceUrl":"https://www.gutenberg.org/ebooks/47713","note":"画架、屋舍与街头停留，以另一个视角记录眼前的地方。"},
+  {"id":"woodland-path","file":"peter-161.jpg","label":"林间小径","page":161,"sourceTitle":"Peter und Lutz","sourceId":"47713","sourceUrl":"https://www.gutenberg.org/ebooks/47713","note":"树木围合着蜿蜒小径，适合偏山野、安静舒展的封面。"},
+  {"id":"bench-and-train","file":"peter-187.jpg","label":"长椅与列车","page":187,"sourceTitle":"Peter und Lutz","sourceId":"47713","sourceUrl":"https://www.gutenberg.org/ebooks/47713","note":"长椅上的停留与远处经过的列车，构成动与静的对照。"}
 ]

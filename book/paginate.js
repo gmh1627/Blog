@@ -17,20 +17,16 @@
         summary.replaceWith(heading);
       }
     }
+    for (const group of source.querySelectorAll('div')) {
+      if (group.querySelectorAll(':scope > img').length > 1) group.classList.add('image-row');
+    }
     for (const image of source.querySelectorAll('img')) {
-      image.removeAttribute('width');
-      image.removeAttribute('height');
+      if (image.width && image.height) image.style.aspectRatio = `${image.getAttribute('width')} / ${image.getAttribute('height')}`;
+      if (image.parentElement.classList.contains('image-row')) continue;
       if (!image.parentElement.matches('figure')) {
         const figure = document.createElement('figure');
         image.replaceWith(figure);
         figure.append(image);
-      }
-    }
-    for (const figure of source.querySelectorAll('figure')) {
-      if (!figure.querySelector('figcaption') && figure.querySelector('img')?.alt) {
-        const caption = document.createElement('figcaption');
-        caption.textContent = figure.querySelector('img').alt;
-        figure.append(caption);
       }
     }
     const result = [];
@@ -44,7 +40,10 @@
             result.push({ node: paragraph });
           }
         } else if (node.nodeType === Node.ELEMENT_NODE) {
-          if (['DIV', 'DETAILS', 'SECTION', 'ARTICLE'].includes(node.tagName)) {
+          if (node.matches('.image-row,[data-book-audio]') || (node.tagName === 'DIV' && node.style.textAlign)) {
+            if (!node.classList.contains('image-row')) node.classList.add('aligned-block');
+            result.push({ node });
+          } else if (['DIV', 'DETAILS', 'SECTION', 'ARTICLE'].includes(node.tagName)) {
             if (node.id) {
               const anchor = document.createElement('span');
               anchor.id = node.id;
@@ -111,11 +110,9 @@
     page.bookLocation = location;
     const header = document.createElement('div');
     header.className = 'running-header';
-    const bookTitle = document.createElement('span');
-    bookTitle.textContent = '行旅';
     const heading = document.createElement('span');
-    heading.textContent = chapter?.title || '游记与行走记录';
-    header.append(bookTitle, heading);
+    heading.textContent = chapter?.title || '';
+    header.append(heading);
     const body = document.createElement('div');
     body.className = 'page-body';
     const number = document.createElement('span');
@@ -138,12 +135,10 @@
     newPage();
     const chapterHeading = document.createElement('div');
     chapterHeading.className = 'chapter-heading';
-    const kicker = document.createElement('span');
-    kicker.className = 'chapter-kicker';
-    kicker.textContent = `${chapter.group} / ${String(chapter.number).padStart(2, '0')}`;
+    chapterHeading.id = 'book-chapter-' + chapter.id;
     const title = document.createElement('h1');
     title.textContent = chapter.title;
-    chapterHeading.append(kicker, title);
+    chapterHeading.append(title);
     body.append(chapterHeading);
     const fits = () => body.scrollHeight <= body.clientHeight + 1;
     function append(unit, fragment, start, end) {

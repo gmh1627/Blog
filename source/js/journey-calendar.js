@@ -69,14 +69,9 @@
         element('detail').innerHTML = `${title}<div class="jc-empty">这一天还没有记录。<p>选一个带圆点的日期，查看行程和交通。</p></div>`;
         return;
       }
-      const articleMarkup = (articles) => articles.map((article) => `<a href="${escape(article.url)}">${escape(article.title)} ↗</a>`).join('');
-      const inlineUrls = new Set(record.events.flatMap((event) => event.articleLinks || []).map((article) => article.url));
-      const links = articleMarkup(record.articles.filter((article) => !inlineUrls.has(article.url)));
+      const links = record.articles.map((article) => `<a href="${escape(article.url)}">${escape(article.title)} ↗</a>`).join('');
       const events = record.events.map((event) => {
-        if (event.type === 'visit') {
-          const visitLinks = event.articleLinks?.length ? `<div class="jc-article-links" aria-label="对应游记">${articleMarkup(event.articleLinks)}</div>` : '';
-          return `<li class="jc-event visit">${visitLinks}<span class="jc-event-kind">到访</span>${event.range ? `<small>${escape(event.range)}</small>` : ''}<p>${event.city ? `<strong class="jc-visit-city">${escape(event.city)}${event.details ? '：' : ''}</strong>` : ''}${escape(event.details)}</p></li>`;
-        }
+        if (event.type === 'visit') return `<li class="jc-event visit"><span class="jc-event-kind">到访</span>${event.range ? `<small>${escape(event.range)}</small>` : ''}<p>${event.city ? `<strong class="jc-visit-city">${escape(event.city)}${event.details ? '：' : ''}</strong>` : ''}${escape(event.details)}</p></li>`;
         const kind = event.type === 'train' ? '铁路' : '航班';
         const phase = event.phase === 'arrival' ? '抵达' : event.arrivalDate > event.date ? '出发 · 跨夜' : '';
         let time = event.time;

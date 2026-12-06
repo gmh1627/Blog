@@ -60,7 +60,6 @@
 .jc-day-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 19px; font-weight: 650; letter-spacing: .02em; }
 .jc-day-heading > span:last-child { font-size: 11px; font-weight: 400; color: var(--jc-muted); }
 .jc-article-links { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin: 11px 0 19px; font-size: 16px; font-weight: 600; line-height: 1.7; }
-.jc-event .jc-article-links { margin: 0 0 8px; }
 :is(#journey-calendar, #journey-calendar-aside) .jc-timeline { margin: 0 0 0 4px; padding: 0; list-style: none; }
 :is(#journey-calendar, #journey-calendar-aside) .jc-event { position: relative; margin: 0; padding: 0 0 22px 17px; border-left: 1px solid #cad9ce; }
 :is(#journey-calendar, #journey-calendar-aside) .jc-event::before { content: ''; position: absolute; top: 6px; left: -5px; width: 9px; height: 9px; background: #159447; border: 1px solid var(--jc-bg); border-radius: 50%; }

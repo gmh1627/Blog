@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e9e6df">
+  <meta name="description" content="《行旅》——{{AUTHOR}}的游记与行走记录。以书的方式，慢慢读走过的路。">
+  <title>行旅 · 游记与行走记录 | {{AUTHOR}}</title>
+  <link rel="canonical" href="{{CANONICAL}}">
+  <link rel="icon" href="/img/favicon.png">
+  <link rel="preload" href="./fonts/journey-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./reader.css">
+  <script src="./vendor/page-flip.js" defer></script>
+  <script src="./paginate.js" defer></script>
+  <script src="./reader.js" defer></script>
+</head>
+<body data-content="./content.json?v={{CONTENT_VERSION}}">
+  <a class="skip-link" href="#reading-controls">跳至阅读控制</a>
+  <header class="site-header">
+    <a class="wordmark" href="/book/" aria-label="行旅书籍首页">行旅<span>THE TRAVEL JOURNAL</span></a>
+    <nav aria-label="站点导航">
+      <a href="/journey/">游记索引</a><a href="/map/">铁路地图</a><a href="/">返回博客 <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <div class="reader-toolbar" id="reading-controls">
+      <button type="button" class="text-button contents-toggle" id="open-contents" aria-haspopup="dialog"><span aria-hidden="true">☰</span> 目录</button>
+      <div class="toolbar-caption"><span class="caption-dot"></span><span id="chapter-caption">一本关于行走的书</span></div>
+      <div class="reader-tools">
+        <button type="button" id="open-settings" class="tool-button" aria-label="阅读设置" aria-expanded="false" aria-controls="settings">Aa</button>
+        <button type="button" id="fullscreen" class="tool-button fullscreen-button" aria-label="全屏阅读" title="全屏阅读">⛶</button>
+      </div>
+      <section id="settings" class="settings" aria-label="阅读设置" hidden>
+        <div class="setting-row"><span>字号</span><div class="segmented" id="font-sizes" role="group" aria-label="正文字号"><button type="button" data-size="15" aria-pressed="false">小</button><button type="button" data-size="17" aria-pressed="true">中</button><button type="button" data-size="19" aria-pressed="false">大</button></div></div>
+        <div class="setting-row"><span>纸色</span><div class="swatches" role="group" aria-label="阅读配色"><button type="button" data-theme="paper" aria-label="暖白纸" aria-pressed="true"></button><button type="button" data-theme="white" aria-label="纯白纸" aria-pressed="false"></button><button type="button" data-theme="night" aria-label="夜间阅读" aria-pressed="false"></button></div></div>
+        <button type="button" id="print-book" class="print-button">打印 / 另存为 PDF <span aria-hidden="true">↗</span></button>
+        <a href="./covers/" class="print-button">封面选图 · 十幅木刻 <span aria-hidden="true">↗</span></a>
+      </section>
+    </div>
+    <div id="loading" class="loading" role="status"><span class="loading-title">行旅</span><span id="loading-message">正在装订这本书……</span></div>
+    <section class="book-stage" id="book-stage" aria-label="行旅翻页阅读" aria-busy="true">
+      <div id="book" aria-label="书页"></div>
+    </section>
+    <div class="reader-bottom" id="reader-bottom" hidden>
+      <div class="page-controls">
+        <button type="button" id="previous-page" class="page-arrow" aria-label="上一页">←</button>
+        <form id="page-form" class="page-form"><label for="page-input">第</label><input type="number" id="page-input" min="1" value="1" aria-label="跳转到书页"><span>/ <span id="page-count">—</span> 页</span><button type="submit" class="visually-hidden">跳转</button></form>
+        <button type="button" id="next-page" class="page-arrow" aria-label="下一页">→</button>
+      </div>
+      <label class="visually-hidden" for="book-progress">阅读进度</label>
+      <input id="book-progress" class="book-progress" type="range" min="0" max="100" value="0" step="1">
+      <div class="reading-meta"><span id="reading-percent">0%</span><span class="gesture-hint">拖动页角翻页 · ← → 键翻阅</span><span>进度自动保存</span></div>
+    </div>
+    <div class="book-footer"><span>{{COUNT}} 篇 · 约 {{WORDS}} 万字</span><span>以书的方式，重访走过的路。</span><span>{{AUTHOR}} 著</span></div>
+    <noscript><p class="noscript">翻页阅读需要 JavaScript。你也可以前往<a href="/journey/">游记索引</a>阅读全部原文。</p></noscript>
+  </main>
+  <dialog id="contents" class="contents-dialog" aria-labelledby="contents-title">
+    <header><div><span class="eyebrow">CONTENTS</span><h2 id="contents-title">目录</h2></div><button type="button" id="close-contents" class="tool-button" aria-label="关闭目录">×</button></header>
+    <div class="contents-search"><label class="visually-hidden" for="chapter-search">搜索篇名</label><input id="chapter-search" type="search" placeholder="搜索篇名……" autocomplete="off"></div>
+    <nav id="chapter-list" aria-label="书籍目录"></nav>
+    <p class="contents-note">依游记索引的分组与顺序编排</p>
+  </dialog>
+  <dialog id="image-dialog" class="image-dialog" aria-label="查看原图"><button type="button" id="close-image" class="tool-button" aria-label="关闭图片">×</button><img id="large-image" alt=""><p id="image-caption"></p><a id="image-original" target="_blank" rel="noopener noreferrer">打开原图 ↗</a></dialog>
+  <div id="reader-status" class="visually-hidden" role="status" aria-live="polite"></div>
+  <div id="measure" class="measure" aria-hidden="true"></div>
+  <div id="print-edition"></div>
+</body>
+</html>

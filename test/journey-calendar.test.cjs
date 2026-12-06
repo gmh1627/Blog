@@ -273,6 +273,6 @@ test('December 5 starts with the Jizhou train and ends with Beijing sightseeing'
   assert.ok(day.events[1].details.includes('独乐寺'));
   assert.ok(day.events[2].details.includes('古观象台'));
   assert.deepEqual(day.articles.map((article) => article.title), ['大城小事3：天津', '北京行迹']);
-  assert.equal(day.events[2].articleLinks[0].url, '/posts/1502/#' + encodeURIComponent('12-5（周六）'));
-  assert.equal(day.events[1].articleLinks, undefined);
+  assert.equal(day.articles[1].url, '/posts/1502/#' + encodeURIComponent('12-5（周六）'));
+  assert.ok(day.events.every((event) => !event.articleLinks));
 });

@@ -1,0 +1,38 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { escapeHTML } = require('hexo-util');
+const { buildBook } = require('../lib/book.cjs');
+
+hexo.extend.generator.register('journey-book', function (locals) {
+  const root = path.join(this.base_dir, 'book');
+  const data = buildBook(fs.readFileSync(path.join(this.source_dir, 'journey/index.md'), 'utf8'), locals.posts.toArray(), this.config);
+  data.covers = JSON.parse(fs.readFileSync(path.join(root, 'covers/catalog.json'), 'utf8'));
+  const json = JSON.stringify(data);
+  const hash = value => createHash('sha256').update(value).digest('hex').slice(0, 12);
+  const routes = [{ path: 'book/content.json', data: json }];
+  let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+    .replaceAll('{{AUTHOR}}', escapeHTML(data.author))
+    .replaceAll('{{COUNT}}', String(data.chapters.length))
+    .replaceAll('{{WORDS}}', (data.words / 10000).toFixed(1))
+    .replaceAll('{{CONTENT_VERSION}}', hash(json))
+    .replaceAll('{{CANONICAL}}', escapeHTML(new URL('/book/', this.config.url).href));
+  function publish(directory, prefix = '') {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const relative = prefix + entry.name;
+      const filename = path.join(directory, entry.name);
+      if (entry.isDirectory()) publish(filename, relative + '/');
+      else if (relative !== 'index.html') {
+        const buffer = fs.readFileSync(filename);
+        routes.push({ path: 'book/' + relative, data: buffer });
+        if (/\.(css|js)$/.test(relative)) html = html.replaceAll(`./${relative}"`, `./${relative}?v=${hash(buffer)}"`);
+      }
+    }
+  }
+  publish(root);
+  routes.push({ path: 'book/index.html', data: html });
+  this.log.info(`[行旅] ${data.chapters.length} 篇 / ${data.words} 字 → /book/`);
+  return routes;
+});

@@ -24,6 +24,10 @@ async function integrity(page) {
       for (const unit of BookPaginator.blocks(chapter.html)) {
         if ((fragments.get(unit.block) || []).join('') !== unit.node.textContent) failures.push(`${chapter.id}/${unit.block}: text mismatch`);
       }
+      const chapterPages=journeyBook.pages.filter(item=>item.bookLocation.id===chapter.id);
+      const counts=chapterPages.flatMap(item=>[...item.querySelectorAll('.article-word-count')]);
+      if(counts.length!==1 || counts[0].textContent!==`（${chapter.words.toLocaleString('zh-CN')} 字）`) failures.push(`${chapter.id}: missing or incorrect final word count`);
+      else if(chapterPages.at(-1).querySelector('.page-body').lastElementChild!==counts[0] || getComputedStyle(counts[0]).textAlign!=='right') failures.push(`${chapter.id}: word count is not right aligned at article end`);
     }
     const mount = document.getElementById('measure');
     for (let index = 0; index < journeyBook.pages.length; index++) {
@@ -67,6 +71,15 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
     assert.equal(await page.evaluate(() => journeyBook.pages[2].bookLocation.special), 'toc-0');
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('.running-header')].some(item => item.textContent.trim()==='行旅')), false);
     assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /018\.jpg/);
+    assert.equal(await page.locator('.cover-content img,.cover-seal').count(),0);
+    assert.doesNotMatch(await page.locator('.book-information').textContent(),/封面小记|站台列车/);
+    assert.match(await page.locator('.cover-description').textContent(),/封面图片：木刻《夜行列车》.*弗朗斯·麦绥莱勒.*选自《Das Gemeinsame》/);
+    assert.equal(await page.evaluate(()=>{
+      const spine=document.querySelector('.cover-spine').getBoundingClientRect();const middle=spine.left+spine.width/2;
+      return ['.spine-title','.spine-author','.spine-mark'].every(s=>{const r=document.querySelector(s).getBoundingClientRect();return Math.abs(r.left+r.width/2-middle)<=1;})
+        && getComputedStyle(document.querySelector('.spine-title')).fontFamily!==getComputedStyle(document.querySelector('.spine-author')).fontFamily
+        && document.querySelector('.spine-author').getBoundingClientRect().top>document.querySelector('.spine-title').getBoundingClientRect().bottom;
+    }),true);
     await integrity(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
 
     await page.click('#open-contents'); await ready(page);
@@ -107,6 +120,11 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
       mount.replaceChildren();return {full,half};
     });
     assert.ok(imageWidths.full > imageWidths.half*1.9);
+    assert.equal(await page.evaluate(()=>{
+      const mount=document.querySelector('#measure');let valid=true,found=false;
+      for(const sheet of journeyBook.pages){const copy=sheet.cloneNode(true);mount.replaceChildren(copy);for(const image of copy.querySelectorAll('.page-body img')){if(image.closest('.image-row'))continue;const frame=image.closest('figure')||image.parentElement;const a=image.getBoundingClientRect(),b=frame.getBoundingClientRect();if(Math.abs(a.left+a.width/2-b.left-b.width/2)>1)valid=false;if(image.alt==='合肥三件套')found=true;}}
+      mount.replaceChildren();return valid&&found;
+    }),true);
     assert.equal(await page.locator('.page-body figcaption').count(), await page.evaluate(()=>journeyBook.data.chapters.reduce((n,c)=>n+(c.html.match(/<figcaption\b/g)||[]).length,0)));
     await go(page,'4186');
     const audio = page.locator('.book-page[aria-hidden="false"] audio').first();
@@ -155,14 +173,21 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
     assert.match(await page.evaluate(()=>journeyBook.data.chapters.find(c=>c.id==='c866').html),/自动更新验证内容/);
     fixture=null;
 
-    const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+    const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'no-preference'});
     const touchPage=await touch.newPage();touchPage.on('pageerror',error=>errors.push(error.message));
     await touchPage.goto(url+'/book/#chapter=c866');await ready(touchPage);
     const originalIndex=await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex());
     const cdp=await touch.newCDPSession(touchPage);
     async function swipe(xs){await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:xs[0],y:330}]});for(const x of xs.slice(1))await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:330}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
-    await swipe([340,280,200,120,40]);await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i+1,originalIndex);
-    await swipe([40,100,180,260,340]);await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i,originalIndex);
+    await swipe([340,280,200,120,40]);await touchPage.waitForSelector('.single-page-turn');
+    await touchPage.evaluate(()=>{const a=document.querySelector('.turn-leaf').getAnimations()[0];a.pause();a.currentTime=240;});
+    assert.match(await touchPage.locator('.turn-leaf').evaluate(el=>getComputedStyle(el).transform),/matrix3d/);
+    await touchPage.screenshot({path:path.join(output,'mobile-page-turn.png'),fullPage:true});
+    await touchPage.evaluate(()=>document.querySelector('.turn-leaf').getAnimations()[0].play());
+    await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
+    await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i+1,originalIndex);
+    await swipe([40,100,180,260,340]);await touchPage.waitForSelector('.single-page-turn');
+    await touchPage.waitForSelector('.single-page-turn',{state:'detached'});await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i,originalIndex);
     await touch.close();assert.deepEqual(errors,[]);
     console.log('Book browser checks passed: prepared layouts, complete text, signatures, images, sidebar headings, notes, audio playback, both mobile directions, exact-page PDF, live content updates.');
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}

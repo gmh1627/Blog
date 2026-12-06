@@ -20,7 +20,7 @@
   else if ([15, 17, 19].includes(saved.size)) size = ({ 15: 13, 17: 14.5, 19: 16 })[saved.size];
   if (saved.position) lastPosition = saved.position;
   const escape = text => String(text).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
-  const mark = className => `<svg class="${className}" viewBox="0 0 100 112" aria-hidden="true"><use href="./assets/kangaroo.svg#kangaroo"/></svg>`;
+  const mark = className => `<img class="${className}" src="./assets/kangaroo-left.png" alt="朝左的袋鼠" loading="eager">`;
   function save() {
     try { localStorage.setItem(storageKey, JSON.stringify({ size, theme: document.body.dataset.theme || 'paper', position: lastPosition })); } catch { /* Storage is optional. */ }
   }
@@ -86,16 +86,17 @@
   }
   function coverNoteHtml() {
     const selected = selectedCover();
-    if (!selected) return '<h2>封面小记</h2><p>山川等高线之间，一条朱红路线串起沿途的停留。</p><p>图形为本书绘制，袋鼠标识寓意行走与相伴。</p>';
+    if (!selected) return '<p class="cover-credit">封面图片：行走路线</p>';
     const sourceTitle = selected.sourceTitle || 'Das Gemeinsame';
     const sourceUrl = selected.sourceUrl || 'https://www.gutenberg.org/ebooks/49582';
-    const introduction = selected.introduction || selected.note;
-    return `<h2>封面小记</h2><p>${escape(introduction)}</p><p class="cover-credit">封面木刻：弗朗斯·麦绥莱勒<br>选自《${escape(sourceTitle)}》第 ${selected.page} 页。<br>“${escape(selected.label)}”为本书的画面描述名。<br>图像来源：<a href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">Project Gutenberg 数字版</a>。</p>`;
+    const title = selected.creditTitle || selected.label;
+    return `<p class="cover-credit">封面图片：木刻《${escape(title)}》 弗朗斯·麦绥莱勒<br>选自<a href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">《${escape(sourceTitle)}》</a>。</p>`;
   }
   function frontMatter() {
     const cover = pageElement(null, { special: 'cover' }, 'cover-page');
     cover.dataset.density = 'hard';
-    cover.innerHTML = `<div class="cover-spine"><span class="spine-title">行旅</span>${mark('spine-mark')}</div><div class="cover-content"><h1 class="cover-title">行旅</h1><p class="cover-author">${escape(data.author)} 著</p><div class="cover-art" role="img"></div><div class="cover-imprint">${mark('cover-seal')}</div></div>`;
+    const author = [...data.author, '著'].map(character => `<span>${escape(character)}</span>`).join('');
+    cover.innerHTML = `<div class="cover-spine"><div class="spine-type"><span class="spine-title">行旅</span><span class="spine-author">${escape(data.author)}</span></div>${mark('spine-mark')}</div><div class="cover-content"><div class="cover-heading"><h1 class="cover-title">行旅</h1><p class="cover-author" aria-label="${escape(data.author)} 著">${author}</p></div><div class="cover-art" role="img"></div></div>`;
     applyArt(cover.querySelector('.cover-art'));
     const information = specialPage('information', 'book-information', `<h2>行旅</h2><p class="edition-details">${escape(data.author)} 著<br>${data.chapters.length} 篇 · 约 ${(data.words / 10000).toFixed(1)} 万字<br>880 × 1230 mm · 32 开<br>成品 148 × 210 mm</p><div class="cover-description">${coverNoteHtml()}</div>`);
     return [cover, information];

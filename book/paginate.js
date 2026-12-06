@@ -126,11 +126,15 @@
     const units = blocks(chapter.html);
     let page;
     let body;
+    let reserveCountSpace = false;
+    let countSpace = 0;
     function newPage(block = 0, offset = 0) {
+      if (body) body.style.removeProperty('height');
       page = pageElement(chapter, { id: chapter.id, block, offset });
       pages.push(page);
       mount.replaceChildren(page);
       body = page.querySelector('.page-body');
+      if (reserveCountSpace) body.style.height = `calc(var(--page-height) - 78px - ${countSpace}px)`;
     }
     newPage();
     const chapterHeading = document.createElement('div');
@@ -163,6 +167,11 @@
       return () => { fragment.remove(); if (!tbody.children.length) table.remove(); };
     }
     for (const unit of units) {
+      if (unit.block === units.length - 1) {
+        reserveCountSpace = true;
+        countSpace = Math.ceil(parseFloat(getComputedStyle(body).fontSize) * 2.8);
+        body.style.height = `calc(var(--page-height) - 78px - ${countSpace}px)`;
+      }
       const length = unit.node.textContent.length;
       let offset = 0;
       let completed = false;
@@ -221,6 +230,12 @@
       }
       if (unit.block % 45 === 0) await nextFrame();
     }
+    body.style.removeProperty('height');
+    const wordCount = document.createElement('p');
+    wordCount.className = 'article-word-count';
+    wordCount.dataset.article = chapter.id;
+    wordCount.textContent = `（${chapter.words.toLocaleString('zh-CN')} 字）`;
+    body.append(wordCount);
     return { pages, units };
   }
 

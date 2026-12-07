@@ -458,13 +458,17 @@
     if (event.pointerType === 'mouse') {
       const corner = cornerDirection(event);
       if (corner) { event.preventDefault(); swipeStart = { corner }; $('book-stage').setPointerCapture(event.pointerId); }
-    } else if (flip?.getOrientation() === 'portrait') swipeStart = { x: event.clientX, y: event.clientY };
+    } else if (flip?.getOrientation() === 'portrait') swipeStart = { x: event.clientX, y: event.clientY, edge: cornerDirection(event), started: performance.now() };
   });
   $('book-stage').addEventListener('pointerup', event => {
     if (!swipeStart) return;
     if (swipeStart.corner) { const direction = swipeStart.corner; swipeStart = null; changePage(direction); return; }
-    const dx = event.clientX - swipeStart.x, dy = event.clientY - swipeStart.y; swipeStart = null;
+    const start = swipeStart;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y; swipeStart = null;
     if (!getSelection()?.isCollapsed) return;
+    if (start.edge && Math.abs(dx) <= 10 && Math.abs(dy) <= 10 && performance.now() - start.started < 500 && cornerDirection(event) === start.edge) {
+      suppressClickUntil = performance.now() + 600; changePage(start.edge); return;
+    }
     if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) { suppressClickUntil = performance.now() + 600; changePage(dx > 0 ? -1 : 1); }
   });
   $('book-stage').addEventListener('pointercancel', () => { swipeStart = null; });

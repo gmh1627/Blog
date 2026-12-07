@@ -265,6 +265,17 @@ async function mobileGeometry(page) {
     const touchPage=await touch.newPage();touchPage.on('pageerror',error=>errors.push(error.message));
     await touchPage.goto(url+'/book/#chapter=c866');await ready(touchPage);
     const originalIndex=await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex());
+    const bounds=await touchPage.locator('.book-page[aria-hidden="false"]').first().boundingBox();
+    await touchPage.touchscreen.tap(bounds.x+bounds.width-8,bounds.y+bounds.height/2);
+    await touchPage.waitForSelector('.single-page-turn');
+    await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
+    assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),originalIndex+1,'tapping the right edge turns forward');
+    await touchPage.touchscreen.tap(bounds.x+8,bounds.y+bounds.height/2);
+    await touchPage.waitForSelector('.single-page-turn');
+    await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
+    assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),originalIndex,'tapping the left edge turns backward');
+    await touchPage.touchscreen.tap(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+    assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),originalIndex,'tapping body text does not turn a page');
     const cdp=await touch.newCDPSession(touchPage);
     async function swipe(xs){await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:xs[0],y:330}]});for(const x of xs.slice(1))await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:330}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
     await swipe([340,280,200,120,40]);await touchPage.waitForSelector('.single-page-turn');

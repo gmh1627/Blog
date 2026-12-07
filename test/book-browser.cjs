@@ -33,6 +33,7 @@ async function integrity(page) {
       else if(chapterPages.at(-1).querySelector('.page-body').lastElementChild!==counts[0] || getComputedStyle(counts[0]).textAlign!=='right') failures.push(`${chapter.id}: word count is not right aligned at article end`);
     }
     const mount = document.getElementById('measure');
+    if(!journeyBook.pages.find(p=>p.querySelector('#book-chapter-8176'))?.querySelector('.page-body img')) failures.push('8176: opening map was separated from the chapter title');
     for (let index = 0; index < journeyBook.pages.length; index++) {
       const copy = journeyBook.pages[index].cloneNode(true); mount.replaceChildren(copy);
       const body = copy.querySelector('.page-body');

@@ -104,7 +104,7 @@
     if (!selected) return '<p class="cover-credit">封面图片：行走路线</p>';
     const sourceTitle = selected.sourceTitle || 'Das Gemeinsame';
     const title = selected.creditTitle || selected.label;
-    return `<p class="cover-credit">封面图片：木刻《${escape(title)}》 弗朗斯·麦绥莱勒<br>选自《${escape(sourceTitle)}》第${selected.page}页</p>`;
+    return `<p class="cover-credit">封面图片：弗朗斯·麦绥莱勒木刻《${escape(title)}》，选自《${escape(sourceTitle)}》第${selected.page}页</p>`;
   }
   function frontMatter() {
     const cover = pageElement(null, { special: 'cover' }, 'cover-page');
@@ -113,7 +113,7 @@
     const spineAuthor = [...data.author].map(character => `<span>${escape(character)}</span>`).join('');
     cover.innerHTML = `<div class="cover-spine"><div class="spine-type"><span class="spine-title">行旅</span><span class="spine-author" aria-label="${escape(data.author)}">${spineAuthor}</span></div>${mark('spine-mark')}</div><div class="cover-content"><div class="cover-heading"><h1 class="cover-title">行旅</h1><p class="cover-author" aria-label="${escape(data.author)} 著">${author}</p></div><div class="cover-art" role="img"></div></div>`;
     applyArt(cover.querySelector('.cover-art'));
-    const information = specialPage('information', 'book-information', `<h2>行旅</h2><p class="edition-details">${escape(data.author)} 著<br>${data.chapters.length} 篇 · 约 ${(data.words / 10000).toFixed(1)} 万字<br>880 × 1230 mm · 32 开<br>成品 148 × 210 mm</p><div class="cover-description">${coverNoteHtml()}</div>`);
+    const information = specialPage('information', 'book-information', `<div class="colophon"><dl class="edition-details"><dt>作者</dt><dd>${escape(data.author)}</dd><dt>开本</dt><dd>${data.format.sheet[0]}mm × ${data.format.sheet[1]}mm 1/${data.format.fold}</dd><dt>印张</dt><dd data-print-sheets></dd><dt>字数</dt><dd>${data.words.toLocaleString('zh-CN')} 字</dd></dl><div class="cover-description">${coverNoteHtml()}</div></div>`);
     return [cover, information];
   }
   async function cachedLayout(key, value) {
@@ -278,6 +278,7 @@
       if (!prerendering) { const cacheKey = `${version}/${dim.profile}/${size}`; preparedMemory.set(cacheKey, prepared); void cachedLayout(cacheKey, prepared); }
       if (pages.length % 2 === 0) pages.push(specialPage('blank', '', ''));
       const end = specialPage('end', 'end-page', mark('end-mark')); end.dataset.density = 'hard'; pages.push(end);
+      pages[1].querySelector('[data-print-sheets]').textContent = String((pages.length - 2) / data.format.fold);
       firstBodyIndex = chapterStarts.get(data.chapters[0].id);
       for (let index = 0; index < pages.length; index++) {
         const page = pages[index]; page.dataset.pageIndex = String(index); page.setAttribute('aria-label', `第 ${index + 1} 页`);
@@ -406,7 +407,8 @@
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') { setContentsOpen(false); $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', 'false'); }
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]') || event.target.closest('input,textarea,select,button,a,audio,video')) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]') || event.target.closest('input,textarea,select,audio,video,[contenteditable]:not([contenteditable="false"])')) return;
+    if (!['ArrowRight', 'ArrowLeft'].includes(event.key) && event.target.closest('button,a')) return;
     if (['ArrowRight', 'ArrowLeft', ' ', 'Home', 'End'].includes(event.key)) {
       event.preventDefault(); if (rendering || !flip) return;
       if (event.key === 'Home') jump(0); else if (event.key === 'End') jump(pages.length - 1);

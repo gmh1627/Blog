@@ -39,7 +39,11 @@ async function integrity(page) {
   });
   assert.deepEqual(errors, [], 'all text survives pagination and every page fits');
 }
-async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToPage(journeyBook.chapterStarts.get(id)), id); }
+async function go(page, id) {
+  await page.waitForFunction(()=>journeyBook.flip.getState()==='read');
+  await page.evaluate(id => journeyBook.flip.turnToPage(journeyBook.chapterStarts.get(id)), id);
+  await page.waitForFunction(id=>[...document.querySelectorAll('.book-page[aria-hidden="false"]')].some(p=>p.bookLocation.id===id&&getComputedStyle(p.parentElement).display!=='none'),id);
+}
 
 (async () => {
   let fixture;
@@ -77,7 +81,17 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
     assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /018\.jpg/);
     assert.equal(await page.locator('.cover-content img,.cover-seal').count(),0);
     assert.doesNotMatch(await page.locator('.book-information').textContent(),/封面小记|站台列车/);
-    assert.match(await page.locator('.cover-description').textContent(),/封面图片：木刻《夜行列车》.*弗朗斯·麦绥莱勒.*选自《Das Gemeinsame》/);
+    assert.equal(await page.locator('.cover-description').textContent(),'封面图片：弗朗斯·麦绥莱勒木刻《夜行列车》，选自《Das Gemeinsame》第18页');
+    assert.deepEqual(await page.locator('.edition-details dt').allTextContents(),['作者','开本','印张','字数']);
+    assert.equal(await page.locator('.edition-details dd').nth(1).textContent(),'880mm × 1230mm 1/32');
+    assert.equal(await page.locator('[data-print-sheets]').textContent(),await page.evaluate(()=>String((journeyBook.pages.length-2)/journeyBook.data.format.fold)));
+    assert.equal(await page.evaluate(()=>{
+      const mount=document.querySelector('#measure'),copy=journeyBook.pages[1].cloneNode(true);mount.replaceChildren(copy);
+      const body=copy.querySelector('.page-body').getBoundingClientRect(),details=copy.querySelector('.edition-details').getBoundingClientRect(),credit=copy.querySelector('.cover-credit').getBoundingClientRect();
+      const valid=Math.abs(details.left-body.left)<1&&Math.abs(credit.bottom-body.bottom)<1&&credit.top>details.bottom
+        &&getComputedStyle(copy.querySelector('.edition-details')).fontFamily!==getComputedStyle(copy.querySelector('.cover-credit')).fontFamily;
+      mount.replaceChildren();return valid;
+    }),true,'colophon is at the bottom left with a separate credit typeface');
     assert.equal(await page.evaluate(()=>{
       const spine=document.querySelector('.cover-spine').getBoundingClientRect();const middle=spine.left+spine.width/2;
       return ['.spine-title','.spine-author','.spine-mark'].every(s=>{const r=document.querySelector(s).getBoundingClientRect();return Math.abs(r.left+r.width/2-middle)<=1;})
@@ -87,6 +101,14 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
     assert.equal(await page.locator('.cover-description a').count(),0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.cover-author').getBoundingClientRect(),t=document.querySelector('.cover-title').getBoundingClientRect();return a.top>=t.top&&a.bottom<=t.bottom;}),true);
     await integrity(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
+    await page.locator('#next-page').focus();await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(()=>journeyBook.flip.getCurrentPageIndex()===1&&journeyBook.flip.getState()==='read');
+    await page.screenshot({path:path.join(output,'book-information.png'),fullPage:true});
+    await page.keyboard.press('ArrowLeft');await page.waitForFunction(()=>journeyBook.flip.getCurrentPageIndex()===0&&journeyBook.flip.getState()==='read');
+    await page.locator('.wordmark').focus();await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(()=>journeyBook.flip.getCurrentPageIndex()===1&&journeyBook.flip.getState()==='read');
+    await page.locator('#page-input').focus();await page.keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),1,'arrow keys keep normal behavior in text inputs');
     await go(page,'9e84');
     const paragraph = page.locator('.book-page[aria-hidden="false"] p[data-book-block]').first();
     const textBox = await paragraph.boundingBox();
@@ -97,7 +119,7 @@ async function go(page, id) { await page.evaluate(id => journeyBook.flip.turnToP
     assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),selectedPage,'text selection does not flip pages');
     await page.evaluate(()=>getSelection().removeAllRanges());
     const rightPage = await page.locator('.book-page[aria-hidden="false"]').last().boundingBox();
-    await page.mouse.click(rightPage.x+rightPage.width-7,rightPage.y+rightPage.height-7);
+    await page.mouse.click(rightPage.x+rightPage.width-7,rightPage.y+rightPage.height/2);
     await page.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()>i,selectedPage);
 
     await page.click('#open-contents'); await ready(page);

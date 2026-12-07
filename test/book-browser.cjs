@@ -94,7 +94,7 @@ async function mobileGeometry(page) {
     assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /018\.jpg/);
     assert.equal(await page.locator('.cover-content img,.cover-seal').count(),0);
     assert.doesNotMatch(await page.locator('.book-information').textContent(),/封面小记|站台列车/);
-    assert.equal(await page.locator('.cover-description').textContent(),'封面介绍：比利时法朗士·麦绥莱勒 (Frans Masereel) 木刻插图，选自《Das Gemeinsame》第18页');
+    assert.equal(await page.locator('.cover-description').textContent(),'封面介绍：法朗士·麦绥莱勒 (Frans Masereel) 木刻插图，选自《Das Gemeinsame》第18页');
     assert.doesNotMatch(await page.locator('.cover-description').textContent(),/夜行列车/);
     assert.deepEqual(await page.locator('.edition-details dt').allTextContents(),['作者','开本','印张','字数']);
     assert.equal(await page.locator('.edition-details dd').nth(1).textContent(),'880mm × 1230mm 1/32');

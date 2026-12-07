@@ -25,6 +25,9 @@ async function integrity(page) {
         if ((fragments.get(unit.block) || []).join('') !== unit.node.textContent) failures.push(`${chapter.id}/${unit.block}: text mismatch`);
       }
       const chapterPages=journeyBook.pages.filter(item=>item.bookLocation.id===chapter.id);
+      const original=document.createElement('article');original.innerHTML=chapter.html;
+      const formulas=chapterPages.flatMap(item=>[...item.querySelectorAll('.katex')].map(formula=>formula.outerHTML));
+      if(JSON.stringify(formulas)!==JSON.stringify([...original.querySelectorAll('.katex')].map(formula=>formula.outerHTML))) failures.push(`${chapter.id}: formula split or changed during pagination`);
       const counts=chapterPages.flatMap(item=>[...item.querySelectorAll('.article-word-count')]);
       if(counts.length!==1 || counts[0].textContent!==`（${chapter.words.toLocaleString('zh-CN')} 字）`) failures.push(`${chapter.id}: missing or incorrect final word count`);
       else if(chapterPages.at(-1).querySelector('.page-body').lastElementChild!==counts[0] || getComputedStyle(counts[0]).textAlign!=='right') failures.push(`${chapter.id}: word count is not right aligned at article end`);
@@ -34,6 +37,10 @@ async function integrity(page) {
       const copy = journeyBook.pages[index].cloneNode(true); mount.replaceChildren(copy);
       const body = copy.querySelector('.page-body');
       if (body && body.scrollHeight > body.clientHeight + 1) failures.push(`page ${index + 1}: overflow ${body.scrollHeight}/${body.clientHeight}`);
+      if(copy.bookLocation?.id || journeyBook.pages[index].bookLocation.id){
+        const paper=copy.getBoundingClientRect(),text=body.getBoundingClientRect(),folio=copy.querySelector('.page-number').getBoundingClientRect();
+        if(text.top-paper.top<folio.top-text.bottom) failures.push(`page ${index + 1}: top margin is smaller than the gap to the folio`);
+      }
     }
     mount.replaceChildren(); return failures;
   });
@@ -87,7 +94,8 @@ async function mobileGeometry(page) {
     assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /018\.jpg/);
     assert.equal(await page.locator('.cover-content img,.cover-seal').count(),0);
     assert.doesNotMatch(await page.locator('.book-information').textContent(),/封面小记|站台列车/);
-    assert.equal(await page.locator('.cover-description').textContent(),'法朗士·麦绥莱勒（比利时）木刻《夜行列车》，选自《Das Gemeinsame》第18页');
+    assert.equal(await page.locator('.cover-description').textContent(),'封面介绍：比利时法朗士·麦绥莱勒 (Frans Masereel) 木刻插图，选自《Das Gemeinsame》第18页');
+    assert.doesNotMatch(await page.locator('.cover-description').textContent(),/夜行列车/);
     assert.deepEqual(await page.locator('.edition-details dt').allTextContents(),['作者','开本','印张','字数']);
     assert.equal(await page.locator('.edition-details dd').nth(1).textContent(),'880mm × 1230mm 1/32');
     assert.equal(await page.locator('[data-print-sheets]').textContent(),await page.evaluate(()=>String((journeyBook.pages.length-2)/journeyBook.data.format.fold)));

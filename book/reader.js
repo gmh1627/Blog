@@ -101,10 +101,10 @@
   }
   function coverNoteHtml() {
     const selected = selectedCover();
-    if (!selected) return '<p class="cover-credit">封面图片：行走路线</p>';
+    if (!selected) return '<p class="cover-credit">封面介绍：行走路线</p>';
     const sourceTitle = selected.sourceTitle || 'Das Gemeinsame';
-    const title = selected.creditTitle || selected.label;
-    return `<p class="cover-credit">法朗士·麦绥莱勒（比利时）木刻《${escape(title)}》，选自《${escape(sourceTitle)}》第${selected.page}页</p>`;
+    const work = selected.workTitle ? `木刻《${escape(selected.workTitle)}》` : '木刻插图';
+    return `<p class="cover-credit">封面介绍：比利时法朗士·麦绥莱勒 (Frans Masereel) ${work}，选自《${escape(sourceTitle)}》第${selected.page}页</p>`;
   }
   function frontMatter() {
     const cover = pageElement(null, { special: 'cover' }, 'cover-page');

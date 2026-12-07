@@ -1,7 +1,7 @@
 [
   {"id":"train","file":"007.jpg","label":"夜行列车","page":7,"note":"最贴合铁路旅行：速度、夜色与远方，横幅构图适合放在封面下半部。"},
   {"id":"bridge","file":"017.jpg","label":"桥与城市","page":17,"note":"城市灯火和桥梁的几何线条，呼应大城小事与都市漫游。"},
-  {"id":"platform","file":"018.jpg","label":"站台列车","creditTitle":"夜行列车","page":18,"note":"人物与列车的安静关系，适合一本文字为主的游记。"},
+  {"id":"platform","file":"018.jpg","label":"站台列车","page":18,"sourceTitle":"Das Gemeinsame","sourceUrl":"https://www.gutenberg.org/files/49582/49582-h/49582-h.htm#img-018","titleNote":"原书第18页未标注独立画名，label仅为选图描述。","note":"人物与列车的安静关系，适合一本文字为主的游记。"},
   {"id":"crossing","file":"021.jpg","label":"过桥的人","page":21,"note":"道路的纵深与独行者的背影，能直接传达行走与回望的主题。"},
   {"id":"river","file":"037.jpg","label":"河岸独行","page":37,"note":"弯曲河流与远方村镇，适合江南、河西和沿途停留的叙事。"},
   {"id":"lane","file":"049.jpg","label":"夜归街巷","page":49,"note":"黑白对比很强，安静又有故事感，呼应游记里的夜路与小城。"},

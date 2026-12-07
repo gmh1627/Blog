@@ -34,6 +34,10 @@ async function integrity(page) {
     }
     const mount = document.getElementById('measure');
     if(!journeyBook.pages.find(p=>p.querySelector('#book-chapter-8176'))?.querySelector('.page-body img')) failures.push('8176: opening map was separated from the chapter title');
+    const opening=journeyBook.pages.find(p=>p.querySelector('#book-chapter-8176')).cloneNode(true);mount.replaceChildren(opening);
+    const openingImage=opening.querySelector('img'),openingBody=opening.querySelector('.page-body'),width=openingImage.getBoundingClientRect().width;
+    openingImage.style.width=(width+2)+'px';
+    if(width+2<=openingBody.clientWidth&&openingBody.scrollHeight<=openingBody.clientHeight+1) failures.push('8176: opening map does not use the available space');
     for (let index = 0; index < journeyBook.pages.length; index++) {
       const copy = journeyBook.pages[index].cloneNode(true); mount.replaceChildren(copy);
       const body = copy.querySelector('.page-body');
@@ -46,6 +50,18 @@ async function integrity(page) {
     mount.replaceChildren(); return failures;
   });
   assert.deepEqual(errors, [], 'all text survives pagination and every page fits');
+}
+async function quotationBreak(page) {
+  const result=await page.evaluate(async()=>{
+    const quote='平山栏槛倚晴空山色有无中手种堂前垂柳别来几度春风文章太守挥毫万字一饮千钟行乐直须年少尊前看取衰翁'.repeat(2).slice(0,78);
+    const chapter={id:'quote-check',title:'引用分页',words:80,html:`<p style="height:calc(var(--page-height) - var(--page-vertical-space) - 90px)">前文</p><blockquote><p>${quote}</p></blockquote><p>后文</p>`};
+    const mount=document.querySelector('#measure');
+    const {pages}=await BookPaginator.paginateChapter(chapter,mount);
+    const fragments=pages.flatMap(p=>[...p.querySelectorAll('blockquote')]);
+    const result={complete:fragments.map(p=>p.textContent).join('')===quote,split:fragments.length>1,sharesPage:pages.some(p=>p.querySelector('p[data-book-block="0"]')&&p.querySelector('blockquote'))};
+    mount.replaceChildren();return result;
+  });
+  assert.deepEqual(result,{complete:true,split:true,sharesPage:true},'quotes use the preceding page and continue without losing text');
 }
 async function go(page, id) {
   await page.waitForFunction(()=>journeyBook.flip.getState()==='read');
@@ -115,7 +131,13 @@ async function mobileGeometry(page) {
     }),true);
     assert.equal(await page.locator('.cover-description a').count(),0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.cover-author').getBoundingClientRect(),t=document.querySelector('.cover-title').getBoundingClientRect();return a.top>=t.top&&a.bottom<=t.bottom;}),true);
-    await integrity(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
+    await integrity(page);await quotationBreak(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
+    await page.evaluate(()=>journeyBook.flip.turnToPage(journeyBook.pages.length-1));
+    await page.waitForFunction(()=>document.querySelector('#book-stage.is-end')&&document.querySelector('.end-page').getBoundingClientRect().width>0);
+    assert.equal(await page.evaluate(()=>{const a=document.querySelector('.end-page').getBoundingClientRect(),b=document.querySelector('#book-stage').getBoundingClientRect();return Math.abs(a.left+a.width/2-b.left-b.width/2)<1;}),true,'desktop back cover is centered');
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true,'centering the back cover does not widen the page');
+    await page.screenshot({path:path.join(output,'desktop-back-cover.png'),fullPage:true});
+    await page.evaluate(()=>journeyBook.flip.turnToPage(0));
     await page.locator('#next-page').focus();await page.keyboard.press('ArrowRight');
     await page.waitForFunction(()=>journeyBook.flip.getCurrentPageIndex()===1&&journeyBook.flip.getState()==='read');
     await page.screenshot({path:path.join(output,'book-information.png'),fullPage:true});
@@ -199,7 +221,7 @@ async function mobileGeometry(page) {
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>document.body.dataset.layout?.startsWith('358/')&&document.querySelector('#book-stage.ready')); await ready(page);
-    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);
+    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);await quotationBreak(page);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--body-size')),'13.5px');
     await mobileGeometry(page);
     await page.fill('#page-input','1'); await page.locator('#page-input').press('Enter');

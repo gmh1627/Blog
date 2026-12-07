@@ -157,6 +157,18 @@
       fragment.dataset.fragmentEnd = String(end);
       if (!unit.table) {
         body.append(fragment);
+        // Fit an opening illustration to the actual space left below the title.
+        if (fragment.tagName === 'FIGURE' && fragment.previousElementSibling === chapterHeading && fragment.querySelectorAll('img').length === 1) {
+          const image = fragment.querySelector('img');
+          const requestedWidth = Math.floor(image.getBoundingClientRect().width);
+          image.style.height = 'auto'; image.style.maxHeight = 'none';
+          let low = 1, high = requestedWidth, best = 0;
+          while (low <= high) {
+            const width = Math.floor((low + high) / 2); image.style.width = width + 'px';
+            if (fits()) { best = width; low = width + 1; } else high = width - 1;
+          }
+          image.style.width = (best || requestedWidth) + 'px';
+        }
         return () => fragment.remove();
       }
       let table = body.lastElementChild;
@@ -202,7 +214,7 @@
         if (heading && body.children.length) { newPage(unit.block, offset); continue; }
         // Prefer keeping images and short paragraphs intact when a fresh page fits.
         const hasContent = body.children.length > 0;
-        if (hasContent && (!length || length - offset < 90 || heading)) {
+        if (hasContent && (!length || (length - offset < 90 && unit.node.tagName !== 'BLOCKQUOTE') || heading)) {
           newPage(unit.block, offset);
           continue;
         }

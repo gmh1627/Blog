@@ -219,6 +219,7 @@
     $('footnote-tooltip').hidden = true;
     const index = flip.getCurrentPageIndex(), portrait = flip.getOrientation() === 'portrait';
     $('book-stage').classList.toggle('is-cover', index === 0); $('book-stage').classList.toggle('is-portrait', portrait);
+    $('book-stage').classList.toggle('is-end', index === pages.length - 1);
     const left = pages[index], right = !portrait && index > 0 ? pages[index + 1] : null;
     const current = right?.bookLocation.id && right.bookLocation.id !== left.bookLocation.id ? right : left;
     lastPosition = current.bookLocation;

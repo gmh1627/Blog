@@ -84,6 +84,12 @@
       }
       cursor = next;
     }
+    for (const formula of node.querySelectorAll('.katex')) {
+      const before = document.createRange(); before.selectNodeContents(node); before.setEndBefore(formula);
+      const from = before.toString().length, to = from + formula.textContent.length;
+      if (start === from) range.setStartBefore(formula);
+      if (end === to) range.setEndAfter(formula);
+    }
     const copy = node.cloneNode(false);
     copy.append(range.cloneContents());
     if (start) {
@@ -173,6 +179,14 @@
         body.style.height = `calc(var(--page-height) - var(--page-vertical-space, 78px) - ${countSpace}px)`;
       }
       const length = unit.node.textContent.length;
+      // Treat each formula as one object when choosing a page break.
+      const atomic = [...unit.node.querySelectorAll('.katex')].map(formula => {
+        const before = document.createRange(); before.selectNodeContents(unit.node); before.setEndBefore(formula);
+        const start = before.toString().length;
+        return { start, end: start + formula.textContent.length };
+      });
+      const boundaries = atomic.length ? Array.from({ length: Math.max(0, length - 1) }, (_, index) => index + 1)
+        .filter(index => !atomic.some(range => index > range.start && index < range.end) && !/[\uD800-\uDBFF]/.test(unit.node.textContent[index - 1])) : null;
       let offset = 0;
       let completed = false;
       while (!completed) {
@@ -193,6 +207,24 @@
           continue;
         }
         if (length - offset > 1 && !heading) {
+          if (boundaries) {
+            const candidates = boundaries.filter(index => index > offset);
+            let low = 0, high = candidates.length - 1, best = offset;
+            while (low <= high) {
+              const middle = Math.floor((low + high) / 2), end = candidates[middle];
+              fragment = sliceNode(unit.node, offset, end); remove = append(unit, fragment, offset, end);
+              const fit = fits(); remove();
+              if (fit) { best = end; low = middle + 1; } else high = middle - 1;
+            }
+            if (best > offset) {
+              fragment = sliceNode(unit.node, offset, best); append(unit, fragment, offset, best);
+              offset = best; newPage(unit.block, offset); continue;
+            }
+            if (hasContent) { newPage(unit.block, offset); continue; }
+            fragment = sliceNode(unit.node, offset, length); fragment.classList.add('oversize-block');
+            fragment.style.maxHeight = body.clientHeight + 'px'; append(unit, fragment, offset, length);
+            completed = true; continue;
+          }
           let low = offset + 1;
           let high = length - 1;
           let best = offset;

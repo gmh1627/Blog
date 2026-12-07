@@ -62,7 +62,7 @@
     const style = getComputedStyle($('reader-main'));
     const availableWidth = $('reader-main').clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const portrait = availableWidth < 760;
-    const availableHeight = Math.max(420, innerHeight - $('reading-controls').closest('header').offsetHeight - parseFloat(style.paddingTop) - 58);
+    const availableHeight = Math.max(180, (window.visualViewport?.height || innerHeight) - $('reading-controls').closest('header').offsetHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 48);
     const profile = (prerendering && query.get('profile')) || (innerWidth < 760 ? 'mobile' : 'desktop');
     const canonicalWidth = profile === 'mobile' ? 360 : 600;
     const canonicalHeight = Math.round(canonicalWidth * data.format.height / data.format.width);
@@ -104,7 +104,7 @@
     if (!selected) return '<p class="cover-credit">封面图片：行走路线</p>';
     const sourceTitle = selected.sourceTitle || 'Das Gemeinsame';
     const title = selected.creditTitle || selected.label;
-    return `<p class="cover-credit">封面图片：弗朗斯·麦绥莱勒木刻《${escape(title)}》，选自《${escape(sourceTitle)}》第${selected.page}页</p>`;
+    return `<p class="cover-credit">法朗士·麦绥莱勒（比利时）木刻《${escape(title)}》，选自《${escape(sourceTitle)}》第${selected.page}页</p>`;
   }
   function frontMatter() {
     const cover = pageElement(null, { special: 'cover' }, 'cover-page');
@@ -254,8 +254,9 @@
     root.style.setProperty('--display-page-width', dim.width + 'px'); root.style.setProperty('--display-page-height', dim.height + 'px');
     root.style.setProperty('--render-scale', dim.width / dim.canonicalWidth);
     root.style.setProperty('--page-block-pad', dim.profile === 'mobile' ? '44px' : '62px');
-    root.style.setProperty('--page-vertical-space', dim.profile === 'mobile' ? '90px' : '126px');
-    root.style.setProperty('--page-pad', Math.round(dim.canonicalWidth * .08) + 'px'); root.style.setProperty('--body-size', size + 'px');
+    root.style.setProperty('--page-top-pad', dim.profile === 'mobile' ? '58px' : '82px');
+    root.style.setProperty('--page-vertical-space', dim.profile === 'mobile' ? '104px' : '146px');
+    root.style.setProperty('--page-pad', Math.round(dim.canonicalWidth * .08) + 'px'); root.style.setProperty('--body-size', (size - (dim.profile === 'mobile' ? 1 : 0)) + 'px');
     if (!reuse) {
       await nextFrame();
       const pack = await preparedLayout(dim.profile);
@@ -311,7 +312,7 @@
     printing = true;
     const output = $('print-edition'); output.replaceChildren();
     const style = getComputedStyle(document.documentElement);
-    for (const name of ['--page-width', '--page-height', '--page-pad', '--body-size', '--page-block-pad', '--page-vertical-space']) output.style.setProperty(name, style.getPropertyValue(name));
+    for (const name of ['--page-width', '--page-height', '--page-pad', '--body-size', '--page-block-pad', '--page-top-pad', '--page-vertical-space']) output.style.setProperty(name, style.getPropertyValue(name));
     output.style.setProperty('--ink', '#302e2a'); output.style.setProperty('--paper', '#f7f3e9'); output.style.setProperty('--muted', '#827c70'); output.style.setProperty('--line', '#ccc6ba'); output.style.setProperty('--accent', '#984937');
     const scale = Math.min((data.format.width * 96 / 25.4) / parseFloat(style.getPropertyValue('--page-width')), (data.format.height * 96 / 25.4) / parseFloat(style.getPropertyValue('--page-height')));
     for (const page of pages) {
@@ -417,6 +418,8 @@
   });
   let resizeTimer;
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (data && !printing) render().catch(showError); }, 200); });
+  window.visualViewport?.addEventListener('resize', () => window.dispatchEvent(new Event('resize')));
+  document.addEventListener('fullscreenchange', () => window.dispatchEvent(new Event('resize')));
   window.addEventListener('hashchange', () => { const position = readHash(); if (position && flip) navigate(position); });
   window.addEventListener('beforeprint', preparePrint);
   $('print-book').onclick = async () => {
@@ -448,6 +451,9 @@
   });
   $('book-stage').addEventListener('pointerleave', () => { delete $('book-stage').dataset.corner; });
   $('book-stage').addEventListener('pointerdown', event => {
+    if (innerWidth < 760 && !$('contents').hidden) {
+      setContentsOpen(false); suppressClickUntil = performance.now() + 600; swipeStart = null; event.preventDefault(); return;
+    }
     if (event.target.closest('a,button,input,audio,video')) return;
     if (event.pointerType === 'mouse') {
       const corner = cornerDirection(event);
@@ -496,7 +502,8 @@
     lastPosition = readHash() || lastPosition;
     if (lastPosition.id) expanded.add(lastPosition.id);
     theme(saved.theme || 'paper');
-    await document.fonts.load('14.5px "Journey Serif"'); await document.fonts.ready; await render(lastPosition);
+    await Promise.all(['14.5px "Journey Serif"', '14px "Journey Kai"', '22px "Journey Display"', '14px KaTeX_Main', '14px KaTeX_Math', '14px KaTeX_Size1'].map(font => document.fonts.load(font)));
+    await document.fonts.ready; await render(lastPosition);
     setInterval(checkForUpdates, 60000);
   }
   start().catch(showError);

@@ -44,6 +44,12 @@ async function go(page, id) {
   await page.evaluate(id => journeyBook.flip.turnToPage(journeyBook.chapterStarts.get(id)), id);
   await page.waitForFunction(id=>[...document.querySelectorAll('.book-page[aria-hidden="false"]')].some(p=>p.bookLocation.id===id&&getComputedStyle(p.parentElement).display!=='none'),id);
 }
+async function mobileGeometry(page) {
+  assert.equal(await page.evaluate(()=>{
+    const header=document.querySelector('.site-header').getBoundingClientRect(),stage=document.querySelector('#book-stage').getBoundingClientRect(),bottom=document.querySelector('#reader-bottom').getBoundingClientRect();
+    return Math.abs((stage.top+bottom.bottom)/2-(header.bottom+innerHeight)/2)<3;
+  }),true,'mobile book and controls are centered below the safe header');
+}
 
 (async () => {
   let fixture;
@@ -81,7 +87,7 @@ async function go(page, id) {
     assert.match(await page.locator('.cover-page .cover-art').getAttribute('style'), /018\.jpg/);
     assert.equal(await page.locator('.cover-content img,.cover-seal').count(),0);
     assert.doesNotMatch(await page.locator('.book-information').textContent(),/封面小记|站台列车/);
-    assert.equal(await page.locator('.cover-description').textContent(),'封面图片：弗朗斯·麦绥莱勒木刻《夜行列车》，选自《Das Gemeinsame》第18页');
+    assert.equal(await page.locator('.cover-description').textContent(),'法朗士·麦绥莱勒（比利时）木刻《夜行列车》，选自《Das Gemeinsame》第18页');
     assert.deepEqual(await page.locator('.edition-details dt').allTextContents(),['作者','开本','印张','字数']);
     assert.equal(await page.locator('.edition-details dd').nth(1).textContent(),'880mm × 1230mm 1/32');
     assert.equal(await page.locator('[data-print-sheets]').textContent(),await page.evaluate(()=>String((journeyBook.pages.length-2)/journeyBook.data.format.fold)));
@@ -170,11 +176,44 @@ async function go(page, id) {
     const audio = page.locator('.book-page[aria-hidden="false"] audio').first();
     assert.ok(await page.locator('audio').count()>=5);
     await audio.evaluate(el=>el.play()); assert.equal(await audio.evaluate(el=>el.paused),false); await audio.evaluate(el=>el.pause());
+    await go(page,'9296');
+    await page.evaluate(()=>journeyBook.flip.turnToPage(journeyBook.pages.findIndex(p=>p.bookLocation.id==='9296'&&p.querySelector('.katex'))));
+    const math=page.locator('.book-page[aria-hidden="false"] .katex').first();
+    await math.waitFor({state:'visible'});
+    assert.match(await math.textContent(),/300/);
+    assert.ok(await page.evaluate(()=>document.fonts.check('14px KaTeX_Main')));
+    await page.screenshot({path:path.join(output,'rendered-math.png'),fullPage:true});
+    assert.equal(await page.evaluate(()=>{
+      const quote=document.querySelector('.page-body blockquote'),body=quote.closest('.page-body');
+      return getComputedStyle(quote).fontFamily!==getComputedStyle(body).fontFamily&&document.fonts.check('14px "Journey Kai"');
+    }),true);
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>document.body.dataset.layout?.startsWith('358/')&&document.querySelector('#book-stage.ready')); await ready(page);
     assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--body-size')),'13.5px');
+    await mobileGeometry(page);
     await page.fill('#page-input','1'); await page.locator('#page-input').press('Enter');
+    assert.equal(await page.evaluate(()=>{
+      const spine=document.querySelector('.cover-spine').getBoundingClientRect(),icon=document.querySelector('.spine-mark').getBoundingClientRect();
+      const names=[...document.querySelectorAll('.spine-author>span')].map(e=>e.getBoundingClientRect());
+      return icon.left>=spine.left&&icon.right<=spine.right&&Math.abs(icon.left+icon.width/2-spine.left-spine.width/2)<1
+        &&names[2].left<names[0].left&&names[1].top>names[0].top&&Math.abs(names[2].top-names[0].top)<1
+        &&getComputedStyle(document.querySelector('.spine-title')).fontFamily.includes('Journey Display')&&document.fonts.check('16px "Journey Display"');
+    }),true,'mobile spine logo fits and author reads 星三 / 河峡');
+    await page.screenshot({path:path.join(output,'mobile-cover.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:1000});await mobileGeometry(page);
+    await page.click('#fullscreen');
+    await page.waitForFunction(()=>document.fullscreenElement);
+    await mobileGeometry(page);
+    await page.screenshot({path:path.join(output,'mobile-fullscreen.png'),fullPage:true});
+    await page.evaluate(()=>document.exitFullscreen());
+    await page.setViewportSize({width:390,height:844});
+    await page.click('#open-contents');
+    assert.ok((await page.locator('#contents').boundingBox()).width<=240);
+    await page.mouse.click(365,400);
+    assert.equal(await page.locator('#contents').isHidden(),true);
+    assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),0,'dismissing the mobile directory does not flip the book');
     await page.click('#next-page'); assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),1);
     await page.click('#previous-page'); assert.equal(await page.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),0);
     await page.click('#next-page'); await page.click('#next-page');

@@ -40,6 +40,12 @@ hexo.extend.generator.register('journey-book', async function (locals) {
     }
   }
   publish(root);
+  const mathRoot = path.join(path.dirname(require.resolve('katex')), '..');
+  routes.push({ path: 'book/vendor/katex/katex.min.css', data: fs.readFileSync(path.join(mathRoot, 'dist/katex.min.css')) });
+  routes.push({ path: 'book/vendor/katex/LICENSE', data: fs.readFileSync(path.join(mathRoot, 'LICENSE')) });
+  for (const name of fs.readdirSync(path.join(mathRoot, 'dist/fonts')).filter(name => name.endsWith('.woff2'))) {
+    routes.push({ path: 'book/vendor/katex/fonts/' + name, data: fs.readFileSync(path.join(mathRoot, 'dist/fonts', name)) });
+  }
   routes.push({ path: 'book/index.html', data: html });
   routes.push(...await prerenderBook(this.base_dir, routes, version));
   this.log.info(`[行旅] 已预排桌面、手机版；配图尺寸 ${imageSizes.measured}/${imageSizes.total}`);

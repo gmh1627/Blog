@@ -53,3 +53,13 @@ test('article edits update the book title, text and navigable subheadings withou
   assert.notDeepEqual(before, after);
   assert.deepEqual(bookHeadings('<h3 id="x">行走<strong>小节</strong></h3>'), [{ id: 'x', level: 3, title: '行走小节' }]);
 });
+
+test('book formulas render during the build and leave code samples and escaped dollars intact', () => {
+  const html = bookHtml(String.raw`<p>$300^\circ C$，$\Omega$，\(x^2\)</p><p>$$\frac{a}{b}$$</p><code>$300^\circ C$</code><p>\$5 与 \$10</p>`, 'https://kangaroogao.com/posts/a/', 'a', 'https://kangaroogao.com');
+  assert.equal((html.match(/class="katex"/g) || []).length, 4);
+  assert.match(html, /class="katex-display"/);
+  assert.match(html, /<math[\s>]/);
+  assert.match(html, /<code>\$300\^\\circ C\$<\/code>/);
+  assert.ok(html.includes(String.raw`\$5 与 \$10`));
+  assert.doesNotMatch(html, /katex-error/);
+});

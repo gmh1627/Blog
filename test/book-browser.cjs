@@ -19,6 +19,7 @@ async function integrity(page) {
         for (const fragment of sheet.querySelectorAll('[data-book-block]')) {
           const block = Number(fragment.dataset.bookBlock), parts = fragments.get(block) || [];
           parts.push(fragment.textContent); fragments.set(block, parts);
+          if(Number(fragment.dataset.fragmentStart)>0&&/^[，。！？；：、）》」』】〕〉〗〙〛’”％‰,.;:!?%)\]}］｝]/.test(fragment.textContent.trimStart())) failures.push(`${chapter.id}/${block}: continued page starts with closing punctuation`);
         }
       }
       for (const unit of BookPaginator.blocks(chapter.html)) {
@@ -62,6 +63,24 @@ async function quotationBreak(page) {
     mount.replaceChildren();return result;
   });
   assert.deepEqual(result,{complete:true,split:true,sharesPage:true},'quotes use the preceding page and continue without losing text');
+}
+async function punctuationLines(page) {
+  const result=await page.evaluate(()=>{
+    const mount=document.querySelector('#measure'),paper=BookPaginator.pageElement(null,{});mount.replaceChildren(paper);
+    const body=paper.querySelector('.page-body'),p=document.createElement('p');p.style.textIndent='0';
+    p.textContent='行旅，走过山川。回望江南；停留片刻：「月来满地水，云起一天山。」再启程！沿路看看（山水之间），记下所见、所闻。';body.append(p);
+    const failures=[];
+    for(const width of [4.2,5.7,8.3]){
+      p.style.width=width+'em';const lines=new Map(),range=document.createRange();
+      for(let i=0;i<p.firstChild.length;i++){
+        range.setStart(p.firstChild,i);range.setEnd(p.firstChild,i+1);const top=Math.round(range.getBoundingClientRect().top);
+        if(!lines.has(top)) lines.set(top,p.textContent[i]);
+      }
+      for(const first of lines.values())if(/[，。！？；：、）》」』】〕〉〗〙〛’”]/.test(first))failures.push({width,first});
+    }
+    mount.replaceChildren();return failures;
+  });
+  assert.deepEqual(result,[],'Chinese closing punctuation does not begin a wrapped line');
 }
 async function go(page, id) {
   await page.waitForFunction(()=>journeyBook.flip.getState()==='read');
@@ -131,7 +150,7 @@ async function mobileGeometry(page) {
     }),true);
     assert.equal(await page.locator('.cover-description a').count(),0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.cover-author').getBoundingClientRect(),t=document.querySelector('.cover-title').getBoundingClientRect();return a.top>=t.top&&a.bottom<=t.bottom;}),true);
-    await integrity(page);await quotationBreak(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
+    await integrity(page);await quotationBreak(page);await punctuationLines(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
     await page.evaluate(()=>journeyBook.flip.turnToPage(journeyBook.pages.length-1));
     await page.waitForFunction(()=>document.querySelector('#book-stage.is-end')&&document.querySelector('.end-page').getBoundingClientRect().width>0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.end-page').getBoundingClientRect(),b=document.querySelector('#book-stage').getBoundingClientRect();return Math.abs(a.left+a.width/2-b.left-b.width/2)<1;}),true,'desktop back cover is centered');
@@ -221,7 +240,7 @@ async function mobileGeometry(page) {
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>document.body.dataset.layout?.startsWith('358/')&&document.querySelector('#book-stage.ready')); await ready(page);
-    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);await quotationBreak(page);
+    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);await quotationBreak(page);await punctuationLines(page);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--body-size')),'13.5px');
     await mobileGeometry(page);
     await page.fill('#page-input','1'); await page.locator('#page-input').press('Enter');

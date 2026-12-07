@@ -2,6 +2,8 @@
 (() => {
   'use strict';
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const prohibitedStart = /[，。！？；：、）》」』】〕〉〗〙〛’”％‰,.;:!?%)\]}］｝]/;
+  const prohibitedEnd = /[（《「『【〔〈〖〘〚‘“(\[{［｛]/;
 
   function blocks(html) {
     const source = document.createElement('article');
@@ -190,15 +192,21 @@
         countSpace = Math.ceil(parseFloat(getComputedStyle(body).fontSize) * 2.8);
         body.style.height = `calc(var(--page-height) - var(--page-vertical-space, 78px) - ${countSpace}px)`;
       }
-      const length = unit.node.textContent.length;
+      const text = unit.node.textContent, length = text.length;
       // Treat each formula as one object when choosing a page break.
       const atomic = [...unit.node.querySelectorAll('.katex')].map(formula => {
         const before = document.createRange(); before.selectNodeContents(unit.node); before.setEndBefore(formula);
         const start = before.toString().length;
         return { start, end: start + formula.textContent.length };
       });
-      const boundaries = atomic.length ? Array.from({ length: Math.max(0, length - 1) }, (_, index) => index + 1)
-        .filter(index => !atomic.some(range => index > range.start && index < range.end) && !/[\uD800-\uDBFF]/.test(unit.node.textContent[index - 1])) : null;
+      const boundaries = [];
+      let previousVisible = '';
+      for (let index = 1; index < length; index++) {
+        if (/\S/.test(text[index - 1])) previousVisible = text[index - 1];
+        let next = index; while (next < length && /\s/.test(text[next])) next++;
+        if (/[\uD800-\uDBFF]/.test(text[index - 1]) || prohibitedStart.test(text[next] || '') || prohibitedEnd.test(previousVisible)) continue;
+        if (!atomic.some(range => index > range.start && index < range.end)) boundaries.push(index);
+      }
       let offset = 0;
       let completed = false;
       while (!completed) {
@@ -219,37 +227,15 @@
           continue;
         }
         if (length - offset > 1 && !heading) {
-          if (boundaries) {
-            const candidates = boundaries.filter(index => index > offset);
-            let low = 0, high = candidates.length - 1, best = offset;
-            while (low <= high) {
-              const middle = Math.floor((low + high) / 2), end = candidates[middle];
-              fragment = sliceNode(unit.node, offset, end); remove = append(unit, fragment, offset, end);
-              const fit = fits(); remove();
-              if (fit) { best = end; low = middle + 1; } else high = middle - 1;
-            }
-            if (best > offset) {
-              fragment = sliceNode(unit.node, offset, best); append(unit, fragment, offset, best);
-              offset = best; newPage(unit.block, offset); continue;
-            }
-            if (hasContent) { newPage(unit.block, offset); continue; }
-            fragment = sliceNode(unit.node, offset, length); fragment.classList.add('oversize-block');
-            fragment.style.maxHeight = body.clientHeight + 'px'; append(unit, fragment, offset, length);
-            completed = true; continue;
-          }
-          let low = offset + 1;
-          let high = length - 1;
-          let best = offset;
+          const candidates = boundaries.filter(index => index > offset);
+          let low = 0, high = candidates.length - 1, best = offset;
           while (low <= high) {
-            let middle = Math.floor((low + high) / 2);
-            const code = unit.node.textContent.charCodeAt(middle - 1);
-            if (code >= 0xd800 && code <= 0xdbff) middle--;
-            if (middle <= offset) break;
-            fragment = sliceNode(unit.node, offset, middle);
-            remove = append(unit, fragment, offset, middle);
+            const middle = Math.floor((low + high) / 2), end = candidates[middle];
+            fragment = sliceNode(unit.node, offset, end);
+            remove = append(unit, fragment, offset, end);
             const fit = fits();
             remove();
-            if (fit) { best = middle; low = middle + 1; } else high = middle - 1;
+            if (fit) { best = end; low = middle + 1; } else high = middle - 1;
           }
           if (best > offset) {
             fragment = sliceNode(unit.node, offset, best);

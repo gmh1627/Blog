@@ -445,6 +445,15 @@
     return 0;
   }
   $('book-stage').addEventListener('pointermove', event => {
+    if (swipeStart && !swipeStart.corner && event.pointerType !== 'mouse' && event.pointerId === swipeStart.pointerId) {
+      const dx = event.clientX - swipeStart.x, dy = event.clientY - swipeStart.y;
+      if (!swipeStart.horizontal && !swipeStart.selecting && performance.now() - swipeStart.started < 500 && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        swipeStart.horizontal = true;
+        $('book-stage').setPointerCapture(event.pointerId);
+      }
+      if (swipeStart.horizontal && event.cancelable) event.preventDefault();
+      return;
+    }
     if (event.pointerType !== 'mouse' || swipeStart) return;
     const direction = cornerDirection(event);
     if (direction) $('book-stage').dataset.corner = direction > 0 ? 'next' : 'previous'; else delete $('book-stage').dataset.corner;
@@ -454,22 +463,28 @@
     if (innerWidth < 760 && !$('contents').hidden) {
       setContentsOpen(false); suppressClickUntil = performance.now() + 600; swipeStart = null; event.preventDefault(); return;
     }
-    if (event.target.closest('a,button,input,audio,video')) return;
+    if (!event.isPrimary || event.target.closest('button,input,textarea,select,audio,video,[contenteditable]:not([contenteditable="false"])')) return;
     if (event.pointerType === 'mouse') {
+      if (event.target.closest('a')) return;
       const corner = cornerDirection(event);
       if (corner) { event.preventDefault(); swipeStart = { corner }; $('book-stage').setPointerCapture(event.pointerId); }
-    } else if (flip?.getOrientation() === 'portrait') swipeStart = { x: event.clientX, y: event.clientY, edge: cornerDirection(event), started: performance.now() };
+    } else if (flip?.getOrientation() === 'portrait') swipeStart = {
+      x: event.clientX, y: event.clientY, pointerId: event.pointerId,
+      edge: event.target.closest('a') ? 0 : cornerDirection(event), started: performance.now(),
+      selecting: !getSelection()?.isCollapsed, horizontal: false,
+    };
   });
   $('book-stage').addEventListener('pointerup', event => {
     if (!swipeStart) return;
     if (swipeStart.corner) { const direction = swipeStart.corner; swipeStart = null; changePage(direction); return; }
+    if (event.pointerId !== swipeStart.pointerId) return;
     const start = swipeStart;
     const dx = event.clientX - start.x, dy = event.clientY - start.y; swipeStart = null;
     if (!getSelection()?.isCollapsed) return;
     if (start.edge && Math.abs(dx) <= 10 && Math.abs(dy) <= 10 && performance.now() - start.started < 500 && cornerDirection(event) === start.edge) {
       suppressClickUntil = performance.now() + 600; changePage(start.edge); return;
     }
-    if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) { suppressClickUntil = performance.now() + 600; changePage(dx > 0 ? -1 : 1); }
+    if (start.horizontal && Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) { suppressClickUntil = performance.now() + 600; changePage(dx > 0 ? -1 : 1); }
   });
   $('book-stage').addEventListener('pointercancel', () => { swipeStart = null; });
   document.addEventListener('play', event => {

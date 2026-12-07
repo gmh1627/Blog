@@ -203,6 +203,7 @@ async function mobileGeometry(page) {
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--body-size')),'13.5px');
     await mobileGeometry(page);
     await page.fill('#page-input','1'); await page.locator('#page-input').press('Enter');
+    await page.waitForFunction(()=>document.querySelector('.cover-spine').getBoundingClientRect().width>0);
     assert.equal(await page.evaluate(()=>{
       const spine=document.querySelector('.cover-spine').getBoundingClientRect(),icon=document.querySelector('.spine-mark').getBoundingClientRect();
       const names=[...document.querySelectorAll('.spine-author>span')].map(e=>e.getBoundingClientRect());
@@ -277,7 +278,7 @@ async function mobileGeometry(page) {
     await touchPage.touchscreen.tap(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
     assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),originalIndex,'tapping body text does not turn a page');
     const cdp=await touch.newCDPSession(touchPage);
-    async function swipe(xs){await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:xs[0],y:330}]});for(const x of xs.slice(1))await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:330}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+    async function swipe(xs,y=330){await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:xs[0],y}]});for(const x of xs.slice(1))await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
     await swipe([340,280,200,120,40]);await touchPage.waitForSelector('.single-page-turn');
     await touchPage.evaluate(()=>{const a=document.querySelector('.turn-leaf').getAnimations()[0];a.pause();a.currentTime=240;});
     assert.match(await touchPage.locator('.turn-leaf').evaluate(el=>getComputedStyle(el).transform),/matrix3d/);
@@ -287,6 +288,23 @@ async function mobileGeometry(page) {
     await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i+1,originalIndex);
     await swipe([40,100,180,260,340]);await touchPage.waitForSelector('.single-page-turn');
     await touchPage.waitForSelector('.single-page-turn',{state:'detached'});await touchPage.waitForFunction(i=>journeyBook.flip.getCurrentPageIndex()===i,originalIndex);
+    await touchPage.evaluate(i=>journeyBook.flip.turnToPage(i+1),originalIndex);
+    const text=touchPage.locator('.book-page[aria-hidden="false"] p[data-book-block]').first();
+    await text.waitFor({state:'visible'});
+    const textY=await text.evaluate(el=>el.getBoundingClientRect().top+parseFloat(getComputedStyle(el).lineHeight)/2);
+    await swipe([195,175,145,105,75],textY);await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
+    assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),originalIndex+2,'swiping left from the middle of body text turns forward');
+    await swipe([195,215,245,285,315],textY);await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
+    assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),originalIndex+1,'swiping right from the middle of body text turns backward');
+    const linkPage=await touchPage.evaluate(()=>journeyBook.pages.findIndex(p=>[...p.querySelectorAll('.page-body a[href^="http"]')].some(a=>a.textContent.length>1&&a.textContent.length<14)));
+    assert.ok(linkPage>0);await touchPage.evaluate(i=>journeyBook.flip.turnToPage(i),linkPage);
+    const link=touchPage.locator('.book-page[aria-hidden="false"] .page-body a[href^="http"]').first();await link.waitFor({state:'visible'});
+    const point=await link.evaluate(el=>{const r=el.getClientRects()[0];return {x:r.left+Math.min(r.width/2,10),y:r.top+r.height/2};});
+    const direction=point.x>150?-1:1;
+    await swipe([0,25,50,75,100].map(dx=>point.x+direction*dx),point.y);
+    await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
+    assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),linkPage+(direction<0?1:-1),'a swipe beginning on a link turns the page');
+    assert.equal(touch.pages().length,1,'swiping a link does not open it');
     await touch.close();assert.deepEqual(errors,[]);
     console.log('Book browser checks passed: prepared layouts, complete text, signatures, images, sidebar headings, notes, audio playback, both mobile directions, exact-page PDF, live content updates.');
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}

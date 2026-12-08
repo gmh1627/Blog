@@ -39,7 +39,7 @@
     "hexo-wordcount": "^6.0.1",
     "image-size": "2.0.2",
     "katex": "0.19.1",
-    "parse5": "^7.3.0",
+    "parse5": "^8.1.1",
     "playwright-core": "1.55.1"
   }
 }

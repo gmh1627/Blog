@@ -1,6 +1,6 @@
 /* A closed book viewed from the spine side. Each surface shares one 3D model. */
 .cover-page {
-  --cover-depth: calc(var(--page-width) * .15);
+  --cover-depth: calc(var(--page-width) * .18);
   --cover-half-depth: calc(var(--cover-depth) / 2);
   overflow: visible;
   background: transparent !important;

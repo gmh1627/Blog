@@ -32,17 +32,6 @@
   box-shadow: inset 0 0 0 1px #fff4;
   z-index: auto;
 }
-.cover-page .cover-content::before {
-  content: '';
-  position: absolute;
-  left: 3.4%;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: #86745530;
-  box-shadow: 1px 0 #fff4;
-  pointer-events: none;
-}
 .cover-page .cover-art { filter: none; }
 .cover-page .cover-spine .spine-type { transform: scaleX(2.6); }
 .cover-page .cover-spine .spine-mark,
@@ -127,7 +116,6 @@ body[data-profile="mobile"] .cover-page .cover-spine {
     background-image: none;
     box-shadow: none;
   }
-  .print-sheet .cover-content::before { content: none; }
   .print-sheet .cover-spine,
   .print-sheet .cover-top,
   .print-sheet .cover-foreedge,

@@ -289,6 +289,9 @@ async function mobileGeometry(page) {
     const informationFont = await page.evaluate(()=>getComputedStyle(document.querySelector('.book-information .page-body')).fontSize);
     await page.emulateMedia({media:'print'});
     assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#print-edition .book-information .page-body')).fontSize),informationFont);
+    assert.equal(await page.locator('#print-edition .cover-object').evaluate(el=>getComputedStyle(el).transform),'none');
+    assert.equal(await page.locator('#print-edition .cover-content').evaluate(el=>getComputedStyle(el).transform),'none');
+    assert.equal(await page.locator('#print-edition .cover-spine').isHidden(),true,'PDF uses the flat front cover');
     const pdf=await page.pdf({path:path.join(output,'print-sample.pdf'),pageRanges:'1-3',preferCSSPageSize:true,printBackground:true,displayHeaderFooter:true});
     const box=pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);
     assert.ok(box && Math.abs(Number(box[1])-148*72/25.4)<2 && Math.abs(Number(box[2])-210*72/25.4)<2);
@@ -346,6 +349,12 @@ async function mobileGeometry(page) {
     await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
     assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),linkPage+(direction<0?1:-1),'a swipe beginning on a link turns the page');
     assert.equal(touch.pages().length,1,'swiping a link does not open it');
+    await touchPage.evaluate(()=>journeyBook.flip.turnToPage(0));
+    await touchPage.waitForFunction(()=>document.querySelector('.cover-content').getBoundingClientRect().width>0);
+    const front=await touchPage.locator('.cover-content').boundingBox();
+    await touchPage.touchscreen.tap(front.x+front.width-6,front.y+front.height/2);
+    await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
+    assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),1,'the visible 3D cover edge opens the book');
     await touch.close();assert.deepEqual(errors,[]);
     console.log('Book browser checks passed: prepared layouts, complete text, signatures, images, sidebar headings, notes, audio playback, both mobile directions, exact-page PDF, live content updates.');
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}

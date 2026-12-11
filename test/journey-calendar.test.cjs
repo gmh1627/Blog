@@ -161,7 +161,7 @@ test('flight clocks are read from the time column and order flights with trains'
 });
 
 test('June 28 2022 direction is corrected in web and calendar', () => {
-  const route = routes.find((f) => f.properties.seq === 11).properties;
+  const route = routes.find((f) => f.properties.date === '2022.6.28' && f.properties.origin === '广州南').properties;
   assert.equal(route.origin, '广州南');
   assert.equal(route.destination, '湛江西');
   assert.equal(data.days['2022-06-28'].events[0].origin, '广州南');

@@ -111,7 +111,7 @@
     cover.dataset.density = 'hard';
     const author = [...data.author, '著'].map(character => `<span>${escape(character)}</span>`).join('');
     const spineAuthor = [...data.author].map(character => `<span>${escape(character)}</span>`).join('');
-    cover.innerHTML = `<div class="cover-spine"><div class="spine-type"><span class="spine-title">行旅</span><span class="spine-author" aria-label="${escape(data.author)}">${spineAuthor}</span></div>${mark('spine-mark')}</div><div class="cover-content"><div class="cover-heading"><h1 class="cover-title">行旅</h1><p class="cover-author" aria-label="${escape(data.author)} 著">${author}</p></div><div class="cover-art" role="img"></div></div>`;
+    cover.innerHTML = `<div class="cover-shadow" aria-hidden="true"></div><div class="cover-object"><div class="cover-rear" aria-hidden="true"></div><div class="cover-top" aria-hidden="true"></div><div class="cover-foreedge" aria-hidden="true"></div><div class="cover-spine"><div class="spine-type"><span class="spine-title">行旅</span><span class="spine-author" aria-label="${escape(data.author)}">${spineAuthor}</span></div>${mark('spine-mark')}</div><div class="cover-content"><div class="cover-heading"><h1 class="cover-title">行旅</h1><p class="cover-author" aria-label="${escape(data.author)} 著">${author}</p></div><div class="cover-art" role="img"></div></div></div>`;
     applyArt(cover.querySelector('.cover-art'));
     const information = specialPage('information', 'book-information', `<div class="colophon"><dl class="edition-details"><dt>作者</dt><dd>${escape(data.author)}</dd><dt>开本</dt><dd>${data.format.sheet[0]}mm × ${data.format.sheet[1]}mm 1/${data.format.fold}</dd><dt>印张</dt><dd data-print-sheets></dd><dt>字数</dt><dd>${data.words.toLocaleString('zh-CN')} 字</dd></dl><div class="cover-description">${coverNoteHtml()}</div></div>`);
     return [cover, information];
@@ -436,7 +436,8 @@
   let swipeStart;
   function cornerDirection(event) {
     if (!flip || rendering) return 0;
-    const visible = pages.filter(page => page.getAttribute('aria-hidden') === 'false').map(page => page.getBoundingClientRect());
+    const visible = pages.filter(page => page.getAttribute('aria-hidden') === 'false').flatMap(page =>
+      page.classList.contains('cover-page') ? [...page.querySelectorAll('.cover-content,.cover-spine')].map(face => face.getBoundingClientRect()) : [page.getBoundingClientRect()]);
     if (!visible.length) return 0;
     const left = Math.min(...visible.map(rect => rect.left)), right = Math.max(...visible.map(rect => rect.right));
     const top = Math.min(...visible.map(rect => rect.top)), bottom = Math.max(...visible.map(rect => rect.bottom));

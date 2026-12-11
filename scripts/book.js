@@ -15,7 +15,7 @@ hexo.extend.generator.register('journey-book', async function (locals) {
   const imageSizes = await sizeBookImages(data, this.base_dir, this.config.url);
   const json = JSON.stringify(data);
   const hash = value => createHash('sha256').update(value).digest('hex').slice(0, 12);
-  const version = hash(Buffer.concat([Buffer.from(json), ...['reader.css', 'reader.js', 'paginate.js'].map(name => fs.readFileSync(path.join(root, name)))]));
+  const version = hash(Buffer.concat([Buffer.from(json), ...['reader.css', 'cover.css', 'reader.js', 'paginate.js'].map(name => fs.readFileSync(path.join(root, name)))]));
   const routes = [
     { path: 'book/content.json', data: json },
     { path: `book/content.${version}.json`, data: json },

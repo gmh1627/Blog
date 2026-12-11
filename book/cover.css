@@ -1,0 +1,136 @@
+/* A closed book viewed from the spine side. Each surface shares one 3D model. */
+.cover-page {
+  --cover-depth: calc(var(--page-width) * .15);
+  --cover-half-depth: calc(var(--cover-depth) / 2);
+  overflow: visible;
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  perspective: calc(var(--page-width) * 16);
+  perspective-origin: 50% 50%;
+}
+.cover-page::before,.cover-page::after { content: none; }
+.cover-page .cover-object {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  transform: scale(.9) rotateY(18deg);
+}
+.cover-page .cover-content {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  padding: 13% 7% 7% 9%;
+  transform: translateZ(var(--cover-half-depth));
+  backface-visibility: hidden;
+  border: 1px solid #b9ad92;
+  border-radius: 1px 3px 3px 1px;
+  background: #eee8d8;
+  background-image: linear-gradient(90deg,#53422622,transparent 2%,#ffffff2b 3%,transparent 5%,transparent 96%,#67512a0a);
+  box-shadow: inset 0 0 0 1px #fff4;
+  z-index: auto;
+}
+.cover-page .cover-content::before {
+  content: '';
+  position: absolute;
+  left: 3.4%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #86745530;
+  box-shadow: 1px 0 #fff4;
+  pointer-events: none;
+}
+.cover-page .cover-art { filter: none; }
+.cover-page .cover-spine .spine-type { transform: scaleX(2.6); }
+.cover-page .cover-spine .spine-mark,
+body[data-profile="mobile"] .cover-page .cover-spine .spine-mark {
+  transform: translateX(-50%) scaleX(2.6);
+}
+.cover-page .cover-spine,
+body[data-profile="mobile"] .cover-page .cover-spine {
+  position: absolute;
+  left: calc(var(--cover-half-depth) * -1);
+  top: 0;
+  bottom: 0;
+  width: var(--cover-depth);
+  height: 100%;
+  padding: 0;
+  transform: rotateY(-90deg);
+  transform-origin: center;
+  backface-visibility: hidden;
+  border: 1px solid #afa081;
+  border-radius: 2px 0 0 2px;
+  background: linear-gradient(90deg,#bfb08f,#d6c8aa 22%,#ded3ba 68%,#cabb9b);
+  box-shadow: inset 2px 0 3px #49351518,inset -2px 0 3px #49351514;
+  z-index: auto;
+}
+.cover-page .cover-top {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: calc(var(--cover-half-depth) * -1);
+  height: var(--cover-depth);
+  transform: rotateX(90deg);
+  backface-visibility: hidden;
+  border: 2px solid #c6b998;
+  background: repeating-linear-gradient(0deg,#e2dac9 0 1px,#f4efdf 1px 2px);
+}
+.cover-page .cover-foreedge {
+  position: absolute;
+  left: calc(100% - var(--cover-half-depth));
+  top: 3px;
+  bottom: 3px;
+  width: var(--cover-depth);
+  transform: rotateY(90deg);
+  backface-visibility: hidden;
+  background: repeating-linear-gradient(0deg,#e2dac9 0 1px,#f4efdf 1px 3px);
+}
+.cover-page .cover-rear {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(calc(var(--cover-half-depth) * -1)) rotateY(180deg);
+  backface-visibility: hidden;
+  background: #d2c4a6;
+  border: 1px solid #aa9979;
+}
+.cover-page .cover-shadow {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  bottom: 4%;
+  height: 2.5%;
+  border-radius: 50%;
+  background: #4035222b;
+  filter: blur(calc(var(--page-width) * .02));
+  pointer-events: none;
+}
+.book-stage.is-cover::after { content: none; }
+.book-stage.is-cover .book-sheet:has(>.cover-page) { overflow: visible; background: transparent; }
+.book-stage.is-cover .stf__wrapper,
+.book-stage.is-cover .stf__block { overflow: visible; }
+
+/* Print the front face at the book's actual size. */
+@media print {
+  .print-sheet>.cover-page {
+    perspective: none;
+    overflow: hidden;
+    background: #eee8d8 !important;
+  }
+  .print-sheet .cover-object { transform: none; }
+  .print-sheet .cover-content {
+    transform: none;
+    border: 0;
+    border-radius: 0;
+    background-image: none;
+    box-shadow: none;
+  }
+  .print-sheet .cover-content::before { content: none; }
+  .print-sheet .cover-spine,
+  .print-sheet .cover-top,
+  .print-sheet .cover-foreedge,
+  .print-sheet .cover-rear,
+  .print-sheet .cover-shadow { display: none; }
+}

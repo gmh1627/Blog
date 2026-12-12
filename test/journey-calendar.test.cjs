@@ -244,8 +244,12 @@ test('Hefei visits follow arrival from Heze and precede the return to Beijing', 
   assert.ok(data.days['2026-11-15'].events[0].details.includes('300°C'));
 });
 
-test('November 21 airport train precedes the Dongying flight', () => {
-  const events = data.days['2026-11-21'].events;
+test('November 21 airport train and flight precede Dongying sightseeing', () => {
+  const day = data.days['2026-11-21'];
+  const events = day.events.filter((event) => event.type !== 'visit');
+  assert.deepEqual(dayOrder('2026-11-21'), ['G8851:departure', '中国联航 KN5915:departure', '东营']);
+  assert.equal(day.events.at(-1).details, '黄河文化博物馆');
+  assert.ok(day.articles.some((article) => article.title === '东营观鸟行' && article.url === '/posts/ba23/'));
   assert.deepEqual(events.map((event) => event.code), ['G8851', '中国联航 KN5915']);
   assert.deepEqual(events.map((event) => event.clock), ['07:31', '09:15']);
   assert.equal(events[0].distance, 47);

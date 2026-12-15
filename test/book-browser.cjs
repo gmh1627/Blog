@@ -44,6 +44,15 @@ async function integrity(page) {
       const body = copy.querySelector('.page-body');
       if (body && body.scrollHeight > body.clientHeight + 1) failures.push(`page ${index + 1}: overflow ${body.scrollHeight}/${body.clientHeight}`);
       if(journeyBook.pages[index].bookLocation.id&&!BookPaginator.fitsPage(body)) failures.push(`page ${index+1}: a glyph or content box extends below the printable area`);
+      for(const paragraph of body?.querySelectorAll('p.justify-page-end,blockquote p')||[]){
+        const walker=document.createTreeWalker(paragraph,NodeFilter.SHOW_TEXT),range=document.createRange();
+        while(walker.nextNode()){
+          const node=walker.currentNode,pair=[...node.textContent.matchAll(/[\u4e00-\u9fff]{2}/g)].at(-1);if(!pair)continue;
+          range.setStart(node,pair.index);range.setEnd(node,pair.index+1);const a=range.getBoundingClientRect();
+          range.setStart(node,pair.index+1);range.setEnd(node,pair.index+2);const b=range.getBoundingClientRect();
+          if(Math.abs(a.top-b.top)<1&&b.left-a.left>parseFloat(getComputedStyle(paragraph).fontSize)*1.4)failures.push(`page ${index+1}: excessive character spacing in ${paragraph.textContent.slice(0,20)}`);
+        }
+      }
       if(copy.bookLocation?.id || journeyBook.pages[index].bookLocation.id){
         const paper=copy.getBoundingClientRect(),text=body.getBoundingClientRect(),folio=copy.querySelector('.page-number').getBoundingClientRect();
         if(text.top-paper.top<folio.top-text.bottom) failures.push(`page ${index + 1}: top margin is smaller than the gap to the folio`);
@@ -91,7 +100,7 @@ async function proseBreaks(page) {
     const beginning=pages.find(p=>p.querySelector('[data-book-block="0"]'));
     const valid=!!beginning.querySelector('[data-book-block="1"]')&&pages.flatMap(p=>[...p.querySelectorAll('[data-book-block="1"]')].map(e=>e.textContent)).join('')===prose;
     const completeLines=pages.every(p=>{mount.replaceChildren(p);return BookPaginator.fitsPage(p.querySelector('.page-body'));});
-    const justified=pages.every(p=>{mount.replaceChildren(p);return [...p.querySelectorAll('p.continues-next')].every(e=>getComputedStyle(e).textAlignLast==='justify');});
+    const justified=pages.some(p=>p.querySelector('p.justify-page-end'));
     const ending={id:'ending-check',title:'长篇末段',words:2000,html:'<p>'+('行走山河，记录所见与所闻。沿着海堤继续前行，回望路上的风景。'.repeat(90))+'</p>'};
     const long=await BookPaginator.paginateChapter(ending,mount);
     const fullArea=long.pages.slice(1,-2).every(p=>{
@@ -101,6 +110,21 @@ async function proseBreaks(page) {
     mount.replaceChildren();return {valid,completeLines,justified,fullArea};
   });
   assert.deepEqual(result,{valid:true,completeLines:true,justified:true,fullArea:true},'prose fills remaining lines; only the ending page reserves space for its word count');
+}
+async function verseBreaks(page) {
+  const result=await page.evaluate(async()=>{
+    const verse='神岭峰下京郊一隅清真地',second='世代传承民族团结贯市村';
+    const chapter={id:'verse-check',title:'对联分页',words:50,html:`<p style="height:calc(var(--page-height) - var(--page-vertical-space) - 46px)">前文</p><blockquote><p>${verse}<br>${second}</p></blockquote><p>后文。</p>`};
+    const mount=document.querySelector('#measure'),{pages}=await BookPaginator.paginateChapter(chapter,mount);
+    const fragments=pages.flatMap(p=>[...p.querySelectorAll('blockquote')]);
+    const first=fragments[0];mount.replaceChildren(first.closest('.book-page'));
+    const paragraph=first.querySelector('p'),range=document.createRange(),text=paragraph.firstChild;
+    range.setStart(text,0);range.setEnd(text,1);const a=range.getBoundingClientRect();
+    range.setStart(text,1);range.setEnd(text,2);const b=range.getBoundingClientRect();
+    const natural=b.left-a.left<=parseFloat(getComputedStyle(paragraph).fontSize)*1.2&&getComputedStyle(paragraph).textAlignLast!=='justify';
+    mount.replaceChildren();return {split:fragments.length>1,complete:fragments.map(f=>f.textContent).join('')===verse+second,natural};
+  });
+  assert.deepEqual(result,{split:true,complete:true,natural:true},'a couplet broken across pages keeps natural character spacing');
 }
 async function go(page, id) {
   await page.waitForFunction(()=>journeyBook.flip.getState()==='read');
@@ -170,7 +194,7 @@ async function mobileGeometry(page) {
     }),true);
     assert.equal(await page.locator('.cover-description a').count(),0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.cover-author').getBoundingClientRect(),t=document.querySelector('.cover-title').getBoundingClientRect();return a.top>=t.top&&a.bottom<=t.bottom;}),true);
-    await integrity(page);await quotationBreak(page);await punctuationLines(page);await proseBreaks(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
+    await integrity(page);await quotationBreak(page);await punctuationLines(page);await proseBreaks(page);await verseBreaks(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
     await page.evaluate(()=>journeyBook.flip.turnToPage(journeyBook.pages.length-1));
     await page.waitForFunction(()=>document.querySelector('#book-stage.is-end')&&document.querySelector('.end-page').getBoundingClientRect().width>0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.end-page').getBoundingClientRect(),b=document.querySelector('#book-stage').getBoundingClientRect();return Math.abs(a.left+a.width/2-b.left-b.width/2)<1;}),true,'desktop back cover is centered');
@@ -260,7 +284,7 @@ async function mobileGeometry(page) {
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>document.body.dataset.layout?.startsWith('358/')&&document.querySelector('#book-stage.ready')); await ready(page);
-    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);await quotationBreak(page);await punctuationLines(page);await proseBreaks(page);
+    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);await quotationBreak(page);await punctuationLines(page);await proseBreaks(page);await verseBreaks(page);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--body-size')),'13.5px');
     await mobileGeometry(page);
     await page.fill('#page-input','1'); await page.locator('#page-input').press('Enter');

@@ -30,6 +30,23 @@
     mount.replaceChildren(); return result;
   }
 
+  function justifyContinuation(fragment) {
+    const paragraph = fragment.matches('p') ? fragment : fragment.querySelector(':scope > p:last-child');
+    if (!paragraph || paragraph.querySelector('br') || getComputedStyle(paragraph).textAlign !== 'justify') return;
+    const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT), range = document.createRange(), rects = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent.trim() || node.parentElement.closest('.katex-mathml,[hidden]')) continue;
+      range.selectNodeContents(node); rects.push(...[...range.getClientRects()].filter(rect => rect.width && rect.height));
+    }
+    if (!rects.length) return;
+    const bottom = Math.max(...rects.map(rect => rect.bottom));
+    const line = rects.filter(rect => rect.bottom > bottom - parseFloat(getComputedStyle(paragraph).fontSize) * .7);
+    const width = Math.max(...line.map(rect => rect.right)) - Math.min(...line.map(rect => rect.left));
+    // Fill a nearly complete prose line, without stretching a short verse or caption.
+    if (width >= paragraph.clientWidth * .85) paragraph.classList.add('justify-page-end');
+  }
+
   function blocks(html) {
     const source = document.createElement('article');
     source.innerHTML = html;
@@ -118,10 +135,29 @@
       if (end === to) range.setEndAfter(formula);
     }
     const copy = node.cloneNode(false);
-    copy.append(range.cloneContents());
+    let contents = range.cloneContents();
+    let ancestor = range.commonAncestorContainer;
+    if (ancestor.nodeType === Node.TEXT_NODE) ancestor = ancestor.parentNode;
+    // Range.cloneContents omits its common ancestor; retain paragraph/list wrappers.
+    while (ancestor !== node && ancestor.nodeType === Node.ELEMENT_NODE) {
+      const wrapper = ancestor.cloneNode(false);
+      if (start && wrapper.id) {
+        const before = document.createRange(); before.selectNodeContents(node); before.setEndBefore(ancestor);
+        if (before.toString().length < start) wrapper.removeAttribute('id');
+      }
+      wrapper.append(contents); contents = wrapper; ancestor = ancestor.parentNode;
+    }
+    copy.append(contents);
     if (start) {
       copy.classList.add('continued');
       copy.removeAttribute('id');
+      const leading = document.createTreeWalker(copy, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      while (leading.nextNode()) {
+        const first = leading.currentNode;
+        if (first.nodeType === Node.TEXT_NODE && first.textContent.trim()) break;
+        if (first.nodeType === Node.ELEMENT_NODE && first.tagName === 'BR') { first.remove(); break; }
+        if (first.nodeType === Node.ELEMENT_NODE && first.matches('img,audio,video')) break;
+      }
       // A continued ordered list keeps the numbering of its original first item.
       if (node.tagName === 'OL') {
         let count = 0;
@@ -223,6 +259,11 @@
         reserveCountSpace = true;
       }
       const text = unit.node.textContent, length = text.length;
+      const hardBreaks = new Set([...unit.node.querySelectorAll('br,p')].map(element => {
+        const range = document.createRange(); range.selectNodeContents(unit.node);
+        if (element.tagName === 'BR') range.setEndBefore(element); else range.setEndAfter(element);
+        return range.toString().trimEnd().length;
+      }));
       // Treat each formula as one object when choosing a page break.
       const atomic = [...unit.node.querySelectorAll('.katex')].map(formula => {
         const before = document.createRange(); before.selectNodeContents(unit.node); before.setEndBefore(formula);
@@ -274,6 +315,7 @@
           if (best > offset) {
             fragment = sliceNode(unit.node, offset, best);
             remove = append(unit, fragment, offset, best);
+            if (!hardBreaks.has(text.slice(0, best).trimEnd().length)) justifyContinuation(fragment);
             offset = best;
             newPage(unit.block, offset);
             continue;

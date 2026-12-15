@@ -262,7 +262,8 @@
       await nextFrame();
       const pack = await preparedLayout(dim.profile);
       usedPrepared = Boolean(pack);
-      prepared = { profile: dim.profile, size, width: dim.canonicalWidth, height: dim.canonicalHeight, chapters: [] };
+      const metrics = window.BookPaginator.layoutMetrics($('measure'));
+      prepared = { profile: dim.profile, size, width: dim.canonicalWidth, height: dim.canonicalHeight, metrics, chapters: [] };
       pages = [...frontMatter(), ...makeToc()]; chapterStarts = new Map(); anchorPages = new Map();
       for (const chapter of data.chapters) {
         $('loading-message').textContent = `正在排版 ${chapter.number} / ${data.chapters.length}`;
@@ -273,8 +274,12 @@
           const template = document.createElement('template'); template.innerHTML = item.html;
           const page = template.content.firstElementChild; page.bookLocation = item.location; return page;
         });
-        else { chapterPages = (await paginateChapter(chapter, $('measure'))).pages; await nextFrame(); }
-        prepared.chapters.push(cached || { id: chapter.id, pages: chapterPages.map(page => ({ location: page.bookLocation, html: page.outerHTML })) });
+        if (cached && pack.metrics !== metrics) {
+          const valid = chapterPages.every(page => { $('measure').replaceChildren(page); return window.BookPaginator.fitsPage(page.querySelector('.page-body')); });
+          if (!valid) chapterPages = null;
+        }
+        if (!chapterPages) { chapterPages = (await paginateChapter(chapter, $('measure'))).pages; await nextFrame(); }
+        prepared.chapters.push({ id: chapter.id, pages: chapterPages.map(page => ({ location: page.bookLocation, html: page.outerHTML })) });
         pages.push(...chapterPages);
       }
       if (!prerendering) { const cacheKey = `${version}/${dim.profile}/${size}`; preparedMemory.set(cacheKey, prepared); void cachedLayout(cacheKey, prepared); }

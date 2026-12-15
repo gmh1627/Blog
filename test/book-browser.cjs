@@ -38,11 +38,12 @@ async function integrity(page) {
     const opening=journeyBook.pages.find(p=>p.querySelector('#book-chapter-8176')).cloneNode(true);mount.replaceChildren(opening);
     const openingImage=opening.querySelector('img'),openingBody=opening.querySelector('.page-body'),width=openingImage.getBoundingClientRect().width;
     openingImage.style.width=(width+2)+'px';
-    if(width+2<=openingBody.clientWidth&&openingBody.scrollHeight<=openingBody.clientHeight+1) failures.push('8176: opening map does not use the available space');
+    if(width+2<=openingBody.clientWidth&&BookPaginator.fitsPage(openingBody)) failures.push('8176: opening map does not use the available space');
     for (let index = 0; index < journeyBook.pages.length; index++) {
       const copy = journeyBook.pages[index].cloneNode(true); mount.replaceChildren(copy);
       const body = copy.querySelector('.page-body');
       if (body && body.scrollHeight > body.clientHeight + 1) failures.push(`page ${index + 1}: overflow ${body.scrollHeight}/${body.clientHeight}`);
+      if(journeyBook.pages[index].bookLocation.id&&!BookPaginator.fitsPage(body)) failures.push(`page ${index+1}: a glyph or content box extends below the printable area`);
       if(copy.bookLocation?.id || journeyBook.pages[index].bookLocation.id){
         const paper=copy.getBoundingClientRect(),text=body.getBoundingClientRect(),folio=copy.querySelector('.page-number').getBoundingClientRect();
         if(text.top-paper.top<folio.top-text.bottom) failures.push(`page ${index + 1}: top margin is smaller than the gap to the folio`);
@@ -81,6 +82,25 @@ async function punctuationLines(page) {
     mount.replaceChildren();return failures;
   });
   assert.deepEqual(result,[],'Chinese closing punctuation does not begin a wrapped line');
+}
+async function proseBreaks(page) {
+  const result=await page.evaluate(async()=>{
+    const prose='黄河从这里流入大海，沿着海堤继续前行，看到远处成行的风车与广阔的滩涂。走过博物馆后，再到城区看看，记下沿途的所见所闻。';
+    const chapter={id:'prose-check',title:'正文分页',words:100,html:`<p style="height:calc(var(--page-height) - var(--page-vertical-space) - 45px)">前文</p><p>${prose}</p><p>末尾。</p>`};
+    const mount=document.querySelector('#measure');const {pages}=await BookPaginator.paginateChapter(chapter,mount);
+    const beginning=pages.find(p=>p.querySelector('[data-book-block="0"]'));
+    const valid=!!beginning.querySelector('[data-book-block="1"]')&&pages.flatMap(p=>[...p.querySelectorAll('[data-book-block="1"]')].map(e=>e.textContent)).join('')===prose;
+    const completeLines=pages.every(p=>{mount.replaceChildren(p);return BookPaginator.fitsPage(p.querySelector('.page-body'));});
+    const justified=pages.every(p=>{mount.replaceChildren(p);return [...p.querySelectorAll('p.continues-next')].every(e=>getComputedStyle(e).textAlignLast==='justify');});
+    const ending={id:'ending-check',title:'长篇末段',words:2000,html:'<p>'+('行走山河，记录所见与所闻。沿着海堤继续前行，回望路上的风景。'.repeat(90))+'</p>'};
+    const long=await BookPaginator.paginateChapter(ending,mount);
+    const fullArea=long.pages.slice(1,-2).every(p=>{
+      mount.replaceChildren(p);const body=p.querySelector('.page-body'),range=document.createRange();range.selectNodeContents(body.lastElementChild);
+      return body.getBoundingClientRect().bottom-Math.max(...[...range.getClientRects()].map(r=>r.bottom))<parseFloat(getComputedStyle(body).lineHeight);
+    });
+    mount.replaceChildren();return {valid,completeLines,justified,fullArea};
+  });
+  assert.deepEqual(result,{valid:true,completeLines:true,justified:true,fullArea:true},'prose fills remaining lines; only the ending page reserves space for its word count');
 }
 async function go(page, id) {
   await page.waitForFunction(()=>journeyBook.flip.getState()==='read');
@@ -150,7 +170,7 @@ async function mobileGeometry(page) {
     }),true);
     assert.equal(await page.locator('.cover-description a').count(),0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.cover-author').getBoundingClientRect(),t=document.querySelector('.cover-title').getBoundingClientRect();return a.top>=t.top&&a.bottom<=t.bottom;}),true);
-    await integrity(page);await quotationBreak(page);await punctuationLines(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
+    await integrity(page);await quotationBreak(page);await punctuationLines(page);await proseBreaks(page); await page.screenshot({path:path.join(output,'desktop-cover.png'),fullPage:true});
     await page.evaluate(()=>journeyBook.flip.turnToPage(journeyBook.pages.length-1));
     await page.waitForFunction(()=>document.querySelector('#book-stage.is-end')&&document.querySelector('.end-page').getBoundingClientRect().width>0);
     assert.equal(await page.evaluate(()=>{const a=document.querySelector('.end-page').getBoundingClientRect(),b=document.querySelector('#book-stage').getBoundingClientRect();return Math.abs(a.left+a.width/2-b.left-b.width/2)<1;}),true,'desktop back cover is centered');
@@ -240,7 +260,7 @@ async function mobileGeometry(page) {
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>document.body.dataset.layout?.startsWith('358/')&&document.querySelector('#book-stage.ready')); await ready(page);
-    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);await quotationBreak(page);await punctuationLines(page);
+    assert.equal(await page.evaluate(()=>journeyBook.prebuilt),true); await integrity(page);await quotationBreak(page);await punctuationLines(page);await proseBreaks(page);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--body-size')),'13.5px');
     await mobileGeometry(page);
     await page.fill('#page-input','1'); await page.locator('#page-input').press('Enter');
@@ -355,7 +375,18 @@ async function mobileGeometry(page) {
     await touchPage.touchscreen.tap(front.x+front.width-6,front.y+front.height/2);
     await touchPage.waitForSelector('.single-page-turn',{state:'detached'});
     assert.equal(await touchPage.evaluate(()=>journeyBook.flip.getCurrentPageIndex()),1,'the visible 3D cover edge opens the book');
-    await touch.close();assert.deepEqual(errors,[]);
+    await touch.close();
+    const foreign=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+    const foreignPage=await foreign.newPage();
+    await foreignPage.route('**/book/layouts/*-mobile.json',route=>{
+      const pack=JSON.parse(fs.readFileSync(path.resolve(root,'book',new URL(route.request().url()).pathname.split('/book/')[1]),'utf8'));
+      pack.metrics='different browser font metrics';
+      pack.chapters.find(c=>c.id==='ba23').pages[0].html=pack.chapters.find(c=>c.id==='ba23').pages[0].html.replace('<p ','<p style="line-height:90px" ');
+      return route.fulfill({json:pack});
+    });
+    await foreignPage.goto(url+'/book/#chapter=ba23');await ready(foreignPage);await integrity(foreignPage);
+    assert.equal(await foreignPage.evaluate(()=>journeyBook.prepared.chapters.find(c=>c.id==='ba23').pages.some(p=>p.html.includes('line-height:90px'))),false,'incompatible prebuilt pages are repaired using the reader’s font metrics');
+    await foreign.close();assert.deepEqual(errors,[]);
     console.log('Book browser checks passed: prepared layouts, complete text, signatures, images, sidebar headings, notes, audio playback, both mobile directions, exact-page PDF, live content updates.');
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

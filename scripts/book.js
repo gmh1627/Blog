@@ -15,7 +15,7 @@ hexo.extend.generator.register('journey-book', async function (locals) {
   const imageSizes = await sizeBookImages(data, this.base_dir, this.config.url);
   const json = JSON.stringify(data);
   const hash = value => createHash('sha256').update(value).digest('hex').slice(0, 12);
-  const version = hash(Buffer.concat([Buffer.from(json), ...['reader.css', 'cover.css', 'reader.js', 'paginate.js'].map(name => fs.readFileSync(path.join(root, name)))]));
+  const version = hash(Buffer.concat([Buffer.from(json), ...['reader.css', 'cover.css', 'reader.js', 'paginate.js', 'fonts/journey-serif.woff2', 'fonts/journey-kai.woff2'].map(name => fs.readFileSync(path.join(root, name)))]));
   const routes = [
     { path: 'book/content.json', data: json },
     { path: `book/content.${version}.json`, data: json },
@@ -33,9 +33,13 @@ hexo.extend.generator.register('journey-book', async function (locals) {
       const filename = path.join(directory, entry.name);
       if (entry.isDirectory()) publish(filename, relative + '/');
       else if (relative !== 'index.html') {
-        const buffer = fs.readFileSync(filename);
+        let buffer = fs.readFileSync(filename);
+        if (relative.endsWith('.css')) buffer = Buffer.from(buffer.toString('utf8').replace(/url\((['"]?)(\.\/fonts\/[^)'"?]+)\1\)/g, (match, quote, url) => {
+          const font = path.resolve(path.dirname(filename), url);
+          return fs.existsSync(font) ? `url(${quote}${url}?v=${hash(fs.readFileSync(font))}${quote})` : match;
+        }));
         routes.push({ path: 'book/' + relative, data: buffer });
-        if (/\.(css|js)$/.test(relative)) html = html.replaceAll(`./${relative}"`, `./${relative}?v=${hash(buffer)}"`);
+        if (/\.(css|js|woff2)$/.test(relative)) html = html.replaceAll(`./${relative}"`, `./${relative}?v=${hash(buffer)}"`);
       }
     }
   }

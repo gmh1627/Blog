@@ -5,6 +5,31 @@
   const prohibitedStart = /[，。！？；：、）》」』】〕〉〗〙〛’”％‰,.;:!?%)\]}］｝]/;
   const prohibitedEnd = /[（《「『【〔〈〖〘〚‘“(\[{［｛]/;
 
+  function fitsPage(body, scope = body, reserve = 0) {
+    const boxBottom = body.getBoundingClientRect().bottom - reserve;
+    const bottom = boxBottom - .5;
+    if (body.scrollHeight > body.clientHeight || (body.lastElementChild?.getBoundingClientRect().bottom || 0) > boxBottom + .01) return false;
+    // Integer scroll heights can miss part of a glyph, especially with fallback fonts.
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent.trim() || node.parentElement.closest('.katex-mathml,.oversize-block,[hidden]')) continue;
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) if (rect.height && rect.bottom > bottom) return false;
+    }
+    return true;
+  }
+
+  function layoutMetrics(mount) {
+    const page = pageElement(null, {}); mount.replaceChildren(page);
+    const body = page.querySelector('.page-body');
+    body.innerHTML = '<p>行旅，东营观鸟；湿地与海堤。吨碱磕鲅，1984年“华八井”。</p><blockquote><p>月来满地水，云起一天山。</p></blockquote>';
+    const rect = element => { const range = document.createRange(); range.selectNodeContents(element); return [...range.getClientRects()].map(r => [r.width, r.height].map(n => Math.round(n * 100) / 100)); };
+    const result = JSON.stringify([body.clientWidth, body.clientHeight, rect(body.querySelector('p')), rect(body.querySelector('blockquote'))]);
+    mount.replaceChildren(); return result;
+  }
+
   function blocks(html) {
     const source = document.createElement('article');
     source.innerHTML = html;
@@ -135,14 +160,15 @@
     let page;
     let body;
     let reserveCountSpace = false;
-    let countSpace = 0;
+    const wordCount = document.createElement('p');
+    wordCount.className = 'article-word-count';
+    wordCount.dataset.article = chapter.id;
+    wordCount.textContent = `（${chapter.words.toLocaleString('zh-CN')} 字）`;
     function newPage(block = 0, offset = 0) {
-      if (body) body.style.removeProperty('height');
       page = pageElement(chapter, { id: chapter.id, block, offset });
       pages.push(page);
       mount.replaceChildren(page);
       body = page.querySelector('.page-body');
-      if (reserveCountSpace) body.style.height = `calc(var(--page-height) - var(--page-vertical-space, 78px) - ${countSpace}px)`;
     }
     newPage();
     const chapterHeading = document.createElement('div');
@@ -152,11 +178,17 @@
     title.textContent = chapter.title;
     chapterHeading.append(title);
     body.append(chapterHeading);
-    const fits = () => body.scrollHeight <= body.clientHeight + 1;
+    const fits = (includeCount = false, reserve = 0) => {
+      if (includeCount) body.append(wordCount);
+      const valid = fitsPage(body, includeCount ? body : body.lastElementChild || body, reserve);
+      if (includeCount) wordCount.remove();
+      return valid;
+    };
     function append(unit, fragment, start, end) {
       fragment.dataset.bookBlock = String(unit.block);
       fragment.dataset.fragmentStart = String(start);
       fragment.dataset.fragmentEnd = String(end);
+      if (end < unit.node.textContent.length && fragment.matches('p,blockquote')) fragment.classList.add('continues-next');
       if (!unit.table) {
         body.append(fragment);
         // Fit an opening illustration to the actual space left below the title.
@@ -167,7 +199,7 @@
           let low = 1, high = requestedWidth, best = 0;
           while (low <= high) {
             const width = Math.floor((low + high) / 2); image.style.width = width + 'px';
-            if (fits()) { best = width; low = width + 1; } else high = width - 1;
+            if (fits(reserveCountSpace)) { best = width; low = width + 1; } else high = width - 1;
           }
           image.style.width = (best || requestedWidth) + 'px';
         }
@@ -189,8 +221,6 @@
     for (const unit of units) {
       if (unit.block === units.length - 1) {
         reserveCountSpace = true;
-        countSpace = Math.ceil(parseFloat(getComputedStyle(body).fontSize) * 2.8);
-        body.style.height = `calc(var(--page-height) - var(--page-vertical-space, 78px) - ${countSpace}px)`;
       }
       const text = unit.node.textContent, length = text.length;
       // Treat each formula as one object when choosing a page break.
@@ -213,16 +243,20 @@
         let fragment = sliceNode(unit.node, offset, length);
         let remove = append(unit, fragment, offset, length);
         const heading = /^H[1-6]$/.test(unit.node.tagName);
-        if (fits() && (!heading ||
+        if (fits(reserveCountSpace) && (!heading ||
           fragment.offsetTop + fragment.offsetHeight + 2 * parseFloat(getComputedStyle(body).lineHeight) <= body.offsetTop + body.clientHeight)) {
           completed = true;
           continue;
         }
+        // Keep one ending line with the count only when the entire remaining text
+        // fits without it. Earlier pages of a long final paragraph use the full area.
+        const endingLine = reserveCountSpace && fits() ? parseFloat(getComputedStyle(body).lineHeight) : 0;
         remove();
         if (heading && body.children.length) { newPage(unit.block, offset); continue; }
-        // Prefer keeping images and short paragraphs intact when a fresh page fits.
+        // Keep indivisible media together; prose can use even one remaining line.
         const hasContent = body.children.length > 0;
-        if (hasContent && (!length || (length - offset < 90 && unit.node.tagName !== 'BLOCKQUOTE') || heading)) {
+        const prose = unit.node.matches('p,blockquote,ul,ol');
+        if (hasContent && (!length || (!prose && length - offset < 90) || heading)) {
           newPage(unit.block, offset);
           continue;
         }
@@ -233,17 +267,13 @@
             const middle = Math.floor((low + high) / 2), end = candidates[middle];
             fragment = sliceNode(unit.node, offset, end);
             remove = append(unit, fragment, offset, end);
-            const fit = fits();
+            const fit = fits(false, endingLine);
             remove();
             if (fit) { best = end; low = middle + 1; } else high = middle - 1;
           }
           if (best > offset) {
             fragment = sliceNode(unit.node, offset, best);
             remove = append(unit, fragment, offset, best);
-            const height = fragment.getBoundingClientRect().height;
-            if (hasContent && height < parseFloat(getComputedStyle(body).lineHeight) * 1.7) {
-              remove(); newPage(unit.block, offset); continue;
-            }
             offset = best;
             newPage(unit.block, offset);
             continue;
@@ -260,14 +290,9 @@
       }
       if (unit.block % 45 === 0) await nextFrame();
     }
-    body.style.removeProperty('height');
-    const wordCount = document.createElement('p');
-    wordCount.className = 'article-word-count';
-    wordCount.dataset.article = chapter.id;
-    wordCount.textContent = `（${chapter.words.toLocaleString('zh-CN')} 字）`;
     body.append(wordCount);
     return { pages, units };
   }
 
-  window.BookPaginator = { blocks, sliceNode, pageElement, paginateChapter, nextFrame };
+  window.BookPaginator = { blocks, sliceNode, pageElement, paginateChapter, nextFrame, fitsPage, layoutMetrics };
 })();

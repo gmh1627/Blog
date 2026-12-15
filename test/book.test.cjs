@@ -10,6 +10,7 @@ test('the book includes every linked post in exact journey-index order, includin
   const links = [...markdown.matchAll(/\]\(\.\.\/posts\/([^/]+)\/\)/g)].map(match => match[1]);
   assert.deepEqual(order.map(entry => entry.id), links);
   assert.equal(order[1].id, 'dbd5');
+  assert.ok(order.some(entry => entry.id === '6ecd'), '在 K158 上 is included in the journey index');
   assert.deepEqual([...new Set(order.map(entry => entry.group))], ['卷首', '常驻城市', '常去城市', '2020', '2024', '2025', '2026']);
   assert.throws(() => journeyOrder('- [a](../posts/abc/)\n- [b](../posts/abc/)'), /重复/);
 });

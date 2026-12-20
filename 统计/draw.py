@@ -41,8 +41,8 @@ TOP_MARGIN = 0.84
 
 CITY_DATA = {
     "years": ["大学前", "2022-2023", "2024", "2025", "2026"],
-    "new_cities": [20, 2, 21, 21, 34],
-    "cumulative_cities": [20, 22, 43, 64, 98],
+    "new_cities": [20, 2, 21, 21, 35],
+    "cumulative_cities": [20, 22, 43, 64, 99],
 }
 
 

@@ -280,3 +280,16 @@ test('December 5 starts with the Jizhou train and ends with Beijing sightseeing'
   assert.equal(day.articles[1].url, '/posts/1502/#' + encodeURIComponent('12-5（周六）'));
   assert.ok(day.events.every((event) => !event.articleLinks));
 });
+
+test('December Shanxi trains retain overnight arrival and the Yingxian transfer order', () => {
+  const departure = data.days['2026-12-18'].events.find((event) => event.code === 'V603');
+  const arrival = data.days['2026-12-19'].events.find((event) => event.code === 'V603');
+  assert.deepEqual([departure.clock, departure.arrivalDate, departure.distance], ['22:11', '2026-12-19', 394]);
+  assert.deepEqual([arrival.phase, arrival.clock, arrival.destinationCity], ['arrival', '06:56', '忻州']);
+  const trains = data.days['2026-12-20'].events.filter((event) => event.type === 'train');
+  assert.deepEqual(trains.map((event) => [event.code, event.clock, event.distance]), [
+    ['D2778', '13:32', 149], ['D1130', '19:25', 377],
+  ]);
+  assert.equal(trains[0].destinationCity, '朔州');
+  assert.equal(trains[1].originCity, '朔州');
+});

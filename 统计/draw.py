@@ -108,11 +108,12 @@ def annotate_series(
     if formatter is None:
         formatter = lambda value: f"{int(value)}"
 
+    annotations = []
     for x_value, y_value in zip(x_values, y_values):
         if skip_zeros and y_value == 0:
             continue
 
-        ax.annotate(
+        annotations.append(ax.annotate(
             formatter(y_value),
             xy=(x_value, y_value),
             xytext=(horizontal_offset, offset),
@@ -126,7 +127,8 @@ def annotate_series(
             zorder=7,
             clip_on=False,
             annotation_clip=False,
-        )
+        ))
+    return annotations
 
 
 def draw_area_chart(labels, values, title, ylabel, output_name, line_color, fill_color, marker):
@@ -328,14 +330,14 @@ def draw_dual_axis_chart(
 
     fill_alpha = (0.24, 0.14) if legacy_style else (0.13, 0.08)
     count_annotation = {
-        "offset": -12 if legacy_style else -23,
-        "horizontal_offset": 0 if legacy_style else -7,
+        "offset": -12,
+        "horizontal_offset": 0,
         "bbox_pad": 0.25 if legacy_style else 0.28,
         "bbox_alpha": 0.9 if legacy_style else 0.92,
     }
     distance_annotation = {
         "offset": 12 if legacy_style else 17,
-        "horizontal_offset": 0 if legacy_style else 7,
+        "horizontal_offset": 0,
         "bbox_pad": 0.25 if legacy_style else 0.28,
         "bbox_alpha": 0.9 if legacy_style else 0.92,
     }
@@ -372,7 +374,7 @@ def draw_dual_axis_chart(
     )
     ax_right.fill_between(x_values, distances, color=distance_fill, alpha=fill_alpha[1], zorder=1)
 
-    annotate_series(
+    count_labels = annotate_series(
         ax_left,
         x_values,
         counts,
@@ -382,7 +384,7 @@ def draw_dual_axis_chart(
         skip_zeros=True,
         **count_annotation,
     )
-    annotate_series(
+    distance_labels = annotate_series(
         ax_right,
         x_values,
         distances,
@@ -439,6 +441,17 @@ def draw_dual_axis_chart(
     )
 
     apply_figure_layout(fig)
+    if not legacy_style:
+        # Keep labels vertically aligned with their points. Use the space
+        # above a count point when its lower label overlaps a mileage label.
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        for label in count_labels:
+            bounds = label.get_bbox_patch().get_window_extent(renderer).expanded(1.1, 1.15)
+            if any(bounds.overlaps(other.get_bbox_patch().get_window_extent(renderer)) for other in distance_labels):
+                label.set_position((0, 12))
+                label.set_verticalalignment("bottom")
+                fig.canvas.draw()
     fig.savefig(OUTPUT_DIR / output_name, facecolor=fig.get_facecolor())
     plt.close(fig)
 

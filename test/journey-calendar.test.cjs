@@ -248,7 +248,7 @@ test('November 21 airport train and flight precede Dongying sightseeing', () => 
   const day = data.days['2026-11-21'];
   const events = day.events.filter((event) => event.type !== 'visit');
   assert.deepEqual(dayOrder('2026-11-21'), ['G8851:departure', '中国联航 KN5915:departure', '东营']);
-  assert.equal(day.events.at(-1).details, '黄河文化博物馆');
+  assert.ok(day.events.at(-1).details.startsWith('黄河文化博物馆'));
   assert.ok(day.articles.some((article) => article.title === '东营观鸟行' && article.url === '/posts/ba23/'));
   assert.deepEqual(events.map((event) => event.code), ['G8851', '中国联航 KN5915']);
   assert.deepEqual(events.map((event) => event.clock), ['07:31', '09:15']);

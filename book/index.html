@@ -13,10 +13,12 @@
   <link rel="preload" href="./fonts/journey-display.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./covers/images/018.jpg" as="image">
   <link rel="stylesheet" href="./reader.css">
+  <link rel="stylesheet" href="./image-viewer.css">
   <link rel="stylesheet" href="./cover.css">
   <link rel="stylesheet" href="./vendor/katex/katex.min.css">
   <script src="./vendor/page-flip.js" defer></script>
   <script src="./paginate.js" defer></script>
+  <script src="./image-viewer.js" defer></script>
   <script src="./reader.js" defer></script>
 </head>
 <body data-content="./content.{{CONTENT_VERSION}}.json" data-version="{{CONTENT_VERSION}}">
@@ -56,7 +58,6 @@
     </div>
     <noscript><p class="noscript">翻页阅读需要 JavaScript。你也可以前往<a href="/journey/">游记索引</a>阅读原文。</p></noscript>
   </main>
-  <dialog id="image-dialog" class="image-dialog" aria-label="查看原图"><button type="button" id="close-image" class="tool-button" aria-label="关闭图片">×</button><img id="large-image" alt=""><p id="image-caption"></p><a id="image-original" target="_blank" rel="noopener noreferrer">打开原图 ↗</a></dialog>
   <div id="reader-status" class="visually-hidden" role="status" aria-live="polite"></div>
   <div id="footnote-tooltip" class="footnote-tooltip" role="tooltip" hidden></div>
   <div id="measure" class="measure" aria-hidden="true"></div><div id="print-edition"></div>

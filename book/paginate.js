@@ -63,6 +63,15 @@
     }
     for (const group of source.querySelectorAll('div')) {
       if (group.querySelectorAll(':scope > img').length > 1) group.classList.add('image-row');
+      const figures = [...group.children];
+      if (figures.length === 2 && figures.every(figure => figure.matches('figure') && figure.querySelector(':scope > img'))) {
+        group.classList.add('image-row', 'captioned-pair');
+        for (const figure of figures) {
+          const image = figure.querySelector('img');
+          // Proportional column widths keep both photographs the same height.
+          figure.style.flexGrow = String(Number(image.getAttribute('width')) / Number(image.getAttribute('height')) || 1);
+        }
+      }
     }
     for (const image of source.querySelectorAll('img')) {
       if (image.width && image.height) image.style.aspectRatio = `${image.getAttribute('width')} / ${image.getAttribute('height')}`;
@@ -297,11 +306,12 @@
         // Keep indivisible media together; prose can use even one remaining line.
         const hasContent = body.children.length > 0;
         const prose = unit.node.matches('p,blockquote,ul,ol');
-        if (hasContent && (!length || (!prose && length - offset < 90) || heading)) {
+        const imageRow = unit.node.classList.contains('image-row');
+        if (hasContent && (imageRow || !length || (!prose && length - offset < 90) || heading)) {
           newPage(unit.block, offset);
           continue;
         }
-        if (length - offset > 1 && !heading) {
+        if (length - offset > 1 && !heading && !imageRow) {
           const candidates = boundaries.filter(index => index > offset);
           let low = 0, high = candidates.length - 1, best = offset;
           while (low <= high) {

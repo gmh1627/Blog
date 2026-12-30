@@ -1,0 +1,61 @@
+#article-container img:not(.no-lightbox), #book-stage .page-body img:not(.end-mark) { cursor: zoom-in; }
+html:has(.journey-viewer[open]) { overflow: hidden; }
+.journey-viewer {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  margin: 0;
+  border: 0;
+  color: #fafafa;
+  background: transparent;
+  overflow: hidden;
+}
+.journey-viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.journey-viewer::backdrop { background: rgb(12 13 14 / 94%); }
+.journey-viewer .viewer-frame {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: zoom-out;
+}
+.journey-viewer #large-image {
+  display: block;
+  flex: none;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  border-radius: 0;
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.journey-viewer .is-zoomed #large-image { max-width: none; max-height: none; cursor: zoom-out; }
+.journey-viewer .viewer-bar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 6px max(12px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+  font: 14px/1.5 system-ui, sans-serif;
+}
+.journey-viewer #image-caption { flex: 1; min-width: 0; overflow-wrap: anywhere; max-height: 4.5em; overflow: auto; }
+.journey-viewer #image-original { color: inherit; white-space: nowrap; text-decoration: none; }
+.journey-viewer #close-image {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 32px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+@media print { .journey-viewer[open] { display: none; } }

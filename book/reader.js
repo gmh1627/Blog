@@ -400,11 +400,9 @@
   $('page-form').onsubmit = event => { event.preventDefault(); const target = Number($('page-input').value) - 1; finishTurn(); jump(target); $('page-input').blur(); };
   $('book-progress').oninput = event => { const target = Number(event.target.value); finishTurn(); jump(target); };
   $('fullscreen').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { $('reader-status').textContent = '当前浏览器不支持全屏阅读。'; } };
-  $('close-image').onclick = () => { $('image-dialog').close(); $('large-image').removeAttribute('src'); };
   $('book-stage').addEventListener('click', event => {
     if (performance.now() < suppressClickUntil) { event.preventDefault(); return; }
-    const image = event.target.closest('.page-body img');
-    if (image) { $('large-image').src = image.src; $('large-image').alt = image.alt; $('image-caption').textContent = ''; $('image-caption').hidden = true; $('image-original').href = image.src; $('image-dialog').showModal(); return; }
+    if (event.target.closest('.page-body img')) return;
     const anchor = event.target.closest('a'); if (!anchor) return;
     if (anchor.dataset.chapter) { event.preventDefault(); jump(chapterStarts.get(anchor.dataset.chapter)); return; }
     const url = new URL(anchor.href), id = url.pathname.match(/^\/posts\/([^/]+)\//)?.[1];
@@ -440,7 +438,7 @@
   document.addEventListener('visibilitychange', checkForUpdates); window.addEventListener('online', checkForUpdates);
   let swipeStart;
   function cornerDirection(event) {
-    if (!flip || rendering) return 0;
+    if (!flip || rendering || event.target.closest('.page-body img')) return 0;
     const visible = pages.filter(page => page.getAttribute('aria-hidden') === 'false').flatMap(page =>
       page.classList.contains('cover-page') ? [...page.querySelectorAll('.cover-content,.cover-spine')].map(face => face.getBoundingClientRect()) : [page.getBoundingClientRect()]);
     if (!visible.length) return 0;

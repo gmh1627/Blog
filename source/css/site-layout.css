@@ -77,8 +77,8 @@
 }
 #article-container .shanxi-photos figcaption { margin-top: 8px; font-size: 14px; }
 @media (max-width: 768px) {
-  #article-container .shanxi-photos { flex-direction: column; align-items: stretch; }
-  #article-container .shanxi-photos img { width: 100%; max-height: none; }
+  #article-container .shanxi-photos { gap: 8px; }
+  #article-container .shanxi-photos figcaption { line-height: 1.5; text-wrap: balance; }
 }
 
 @media (max-width: 900px) {

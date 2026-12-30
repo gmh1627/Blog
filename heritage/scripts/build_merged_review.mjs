@@ -116,7 +116,7 @@ function mergeRoots(primary, secondary) {
   return primary;
 }
 
-function detachDashengFactory() {
+function detachDashengFactory(category) {
   const previous = mergedUnits.find((unit) => unit.id === 'merge-6-063');
   const oldRootId = relationAssignments.get(previous.id);
   const oldRoot = roots.get(oldRootId);
@@ -126,7 +126,7 @@ function detachDashengFactory() {
 
   const root = {
     id: previous.id,
-    unit: { ...previous, batch: 6, year: batchYears.get(6), kind: 'unit' },
+    unit: { ...previous, category, batch: 6, year: batchYears.get(6), kind: 'unit' },
     baseUnits: [],
     mergedUnits: [previous],
     currentName: '大生纱厂',
@@ -143,7 +143,8 @@ for (const merged of mergedUnits) {
   let resolved = [];
 
   if (merged.id === 'merge-7-1979') {
-    resolved = [detachDashengFactory()];
+    // 第六批合并附表未分类，单列后沿用第七批合并项目的类别。
+    resolved = [detachDashengFactory(merged.category)];
   } else {
     resolved = targets.map((name) => findRoot(name, targetBatch(merged.remark), merged.province));
   }

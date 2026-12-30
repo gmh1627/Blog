@@ -103,7 +103,10 @@ class LocalSearch {
 
   getResultItems (keywords) {
     const resultItems = []
+    const query = keywords.join('').toLowerCase()
     this.datas.forEach(({ title, content, url }) => {
+      const compactTitle = title.replace(/\s+/g, '').toLowerCase()
+      const titleRank = !query ? 0 : compactTitle === query ? 2 : compactTitle.includes(query) ? 1 : 0
       // The number of different keywords included in the article.
       const [indexOfTitle, keysOfTitle] = this.getIndexByWord(keywords, title)
       const [indexOfContent, keysOfContent] = this.getIndexByWord(keywords, content)
@@ -111,10 +114,12 @@ class LocalSearch {
 
       // Show search results
       const hitCount = indexOfTitle.length + indexOfContent.length
-      if (hitCount === 0) return
+      if (hitCount === 0 && !titleRank) return
 
       const slicesOfTitle = []
-      if (indexOfTitle.length !== 0) {
+      if (titleRank === 2) {
+        slicesOfTitle.push({ start: 0, end: title.length, hits: [{ position: 0, length: title.length }] })
+      } else if (indexOfTitle.length !== 0) {
         slicesOfTitle.push(this.mergeIntoSlice(0, title.length, indexOfTitle))
       }
 
@@ -156,14 +161,15 @@ class LocalSearch {
       }
 
       slicesOfContent.forEach(slice => {
-        resultItem += `<p class="search-result">${this.highlightKeyword(content, slice)}...</p></a>`
+        resultItem += `<p class="search-result">${this.highlightKeyword(content, slice)}...</p>`
       })
 
-      resultItem += '</li>'
+      resultItem += '</a></li>'
       resultItems.push({
         item: resultItem,
         id: resultItems.length,
         hitCount,
+        titleRank,
         includedCount
       })
     })
@@ -271,6 +277,7 @@ window.addEventListener('load', () => {
       statsItem.innerHTML = statsDiv.outerHTML
     } else {
       resultItems.sort((left, right) => {
+        if (left.titleRank !== right.titleRank) return right.titleRank - left.titleRank
         if (left.includedCount !== right.includedCount) {
           return right.includedCount - left.includedCount
         } else if (left.hitCount !== right.hitCount) {
@@ -346,6 +353,7 @@ window.addEventListener('load', () => {
     const $loadDataItem = document.getElementById('loading-database')
     $loadDataItem.nextElementSibling.style.display = 'block'
     $loadDataItem.remove()
+    if (input.value.trim()) inputEventFunction()
   })
 
   searchClickFn()

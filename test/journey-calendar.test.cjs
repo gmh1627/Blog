@@ -287,6 +287,7 @@ test('December Shanxi trains retain overnight arrival and the Yingxian transfer 
   assert.deepEqual([departure.clock, departure.arrivalDate, departure.distance], ['22:11', '2026-12-19', 394]);
   assert.deepEqual([arrival.phase, arrival.clock, arrival.destinationCity], ['arrival', '06:56', '忻州']);
   const trains = data.days['2026-12-20'].events.filter((event) => event.type === 'train');
+  assert.deepEqual(dayOrder('2026-12-20'), ['忻州', 'D2778:departure', '朔州应县', 'D1130:departure']);
   assert.deepEqual(trains.map((event) => [event.code, event.clock, event.distance]), [
     ['D2778', '13:32', 149], ['D1130', '19:25', 377],
   ]);

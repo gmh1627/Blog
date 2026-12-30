@@ -59,6 +59,28 @@
 #journey-calendar-aside .jc-modal .jc-event p { font-size: 12px; }
 #journey-calendar-aside .jc-modal .jc-modal-close { top: 3px; margin: 3px 3px -35px auto; background: var(--card-bg); }
 
+#article-container .shanxi-photos {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 1em;
+}
+#article-container .shanxi-photos figure { min-width: 0; margin: 0; text-align: center; }
+#article-container .shanxi-photos img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 360px;
+  margin: 0 auto;
+}
+#article-container .shanxi-photos figcaption { margin-top: 8px; font-size: 14px; }
+@media (max-width: 768px) {
+  #article-container .shanxi-photos { flex-direction: column; align-items: stretch; }
+  #article-container .shanxi-photos img { width: 100%; max-height: none; }
+}
+
 @media (max-width: 900px) {
   .layout > div:first-child:not(.nc) { padding: 30px 18px; }
   #recent-posts .recent-post-item:not(:has(.post_cover)) { min-height: 140px; }

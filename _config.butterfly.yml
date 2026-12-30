@@ -490,7 +490,7 @@ search:
     # Preload the search data when the page loads.
     preload: false
     # Show top n results per article, show all results by setting to -1
-    top_n_per_article: -1
+    top_n_per_article: 2
     # Unescape html strings to the readable one.
     unescape: false
     CDN:
@@ -1040,7 +1040,7 @@ css_prefix: true
 inject:
   head:
     - <link rel="stylesheet" href="/css/journey-calendar.css?v=20261118-5">
-    - <link rel="stylesheet" href="/css/site-layout.css?v=20261118-5">
+    - <link rel="stylesheet" href="/css/site-layout.css?v=20261230-1">
     # - <link rel="stylesheet" href="/xxx.css">
     # - <link rel="stylesheet" href="/css/custom.css">
     # 为访客地图小组件设置一个最小高度

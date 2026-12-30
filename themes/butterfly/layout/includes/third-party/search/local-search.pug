@@ -19,4 +19,4 @@
       #local-search-stats-wrap
   #search-mask
 
-  script(src=url_for(theme.asset.local_search))
+  script(src=url_for(theme.asset.local_search) + (theme.asset.local_search.includes('?') ? '&' : '?') + 'v=20261230-1')

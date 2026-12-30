@@ -688,30 +688,50 @@
 
   const chartColors = ["#8bc9b5", "#f0a08d", "#edc86f", "#8bbbd5", "#bca5d0", "#afc58a", "#e2b487", "#a7b8c2", "#80cbc7", "#e5a0b3", "#c8ce82", "#aaade0"];
 
+  function distributionRows(independent, key) {
+    const groups = new Map();
+    for (const unit of independent) {
+      const name = unit[key];
+      if (!groups.has(name)) groups.set(name, { name, visited: 0, total: 0 });
+      const group = groups.get(name);
+      group.total++;
+      if (recordFor(unit.id).visited) group.visited++;
+    }
+    return [...groups.values()];
+  }
+
+  function distributionLegend(rows, filterKey) {
+    return rows.map(({ name, visited, total }, index) => {
+      const href = recordsHref({ status: "visited", [filterKey]: name, group: filterKey === "period" ? "period" : "province" });
+      return `<a class="distribution-legend-item" href="${escapeHtml(href)}" aria-label="${escapeHtml(name)}：已到访 ${visited} 项，共 ${total} 项">
+        <span class="distribution-swatch" style="background:${chartColors[index % chartColors.length]}"></span>
+        <span title="${escapeHtml(name)}">${escapeHtml(name)}</span><strong>${visited}<small>/${total}</small></strong>
+      </a>`;
+    }).join("");
+  }
+
+  function distributionLabel(label, rows) {
+    return `${label}（已到访/总数）：${rows.map(({ name, visited, total }) => `${name} ${visited}/${total}`).join("，")}`;
+  }
+
   function renderDistributionChart(element, rows, filterKey, label) {
     if (!rows.length) {
       element.innerHTML = '<div class="chart-empty compact-empty">尚无已到访项目</div>';
       element.setAttribute("aria-label", "尚无已到访项目");
       return;
     }
-    const total = rows.reduce((sum, [, count]) => sum + count, 0);
-    const destinations = rows.map(([name, count]) => ({
-      percent: count / total * 100,
+    const total = rows.reduce((sum, row) => sum + row.visited, 0);
+    const destinations = rows.filter((row) => row.visited).map(({ name, visited }) => ({
+      percent: visited / total * 100,
       href: recordsHref({ status: "visited", [filterKey]: name, group: filterKey === "period" ? "period" : "province" }),
     }));
     let offset = 0;
-    const segments = rows.map(([name, count], index) => {
-      const percent = count / total * 100;
+    const segments = rows.map(({ visited }, index) => {
+      if (!visited) return "";
+      const percent = visited / total * 100;
       const segment = `<circle cx="50" cy="50" r="34" pathLength="100" fill="none" stroke="${chartColors[index % chartColors.length]}" stroke-width="22" stroke-dasharray="${percent} ${100 - percent}" stroke-dashoffset="${-offset}"></circle>`;
       offset += percent;
       return segment;
-    }).join("");
-    const legend = rows.map(([name, count], index) => {
-      const href = recordsHref({ status: "visited", [filterKey]: name, group: filterKey === "period" ? "period" : "province" });
-      return `<a class="distribution-legend-item" href="${escapeHtml(href)}">
-        <span class="distribution-swatch" style="background:${chartColors[index % chartColors.length]}"></span>
-        <span title="${escapeHtml(name)}">${escapeHtml(name)}</span><strong>${count}</strong>
-      </a>`;
     }).join("");
     element.innerHTML = `<div class="distribution-figure">
       <svg class="donut-chart" viewBox="0 0 100 100" aria-hidden="true" data-segments="${escapeHtml(encodeURIComponent(JSON.stringify(destinations)))}">
@@ -719,9 +739,9 @@
         <text x="50" y="48" text-anchor="middle">${total}</text>
         <text class="donut-caption" x="50" y="59" text-anchor="middle">已到访</text>
       </svg>
-      <div class="distribution-legend">${legend}</div>
+      <div class="distribution-legend">${distributionLegend(rows, filterKey)}</div>
     </div>`;
-    element.setAttribute("aria-label", `${label}：${rows.map(([name, count]) => `${name} ${count}处`).join("，")}`);
+    element.setAttribute("aria-label", distributionLabel(label, rows));
   }
 
   function renderCalloutPie(element, rows, filterKey, label) {
@@ -731,7 +751,12 @@
       return;
     }
 
-    const total = rows.reduce((sum, [, count]) => sum + count, 0);
+    const total = rows.reduce((sum, row) => sum + row.visited, 0);
+    element.setAttribute("aria-label", distributionLabel(label, rows));
+    if (!total) {
+      element.innerHTML = `<div class="distribution-legend">${distributionLegend(rows, filterKey)}</div>`;
+      return;
+    }
     const centerX = 260;
     const centerY = 100;
     const outerRadius = 60;
@@ -739,13 +764,14 @@
     const rotationDegrees = 29;
     const rotationRadians = rotationDegrees / 180 * Math.PI;
     let offset = 0;
-    const items = rows.map(([name, count], index) => {
-      const percent = count / total * 100;
+    const items = rows.map(({ name, visited, total: groupTotal }, index) => {
+      const percent = visited / total * 100;
       const middleAngle = (offset + percent / 2) / 100 * Math.PI * 2 - Math.PI / 2 + rotationRadians;
       const side = Math.cos(middleAngle) >= 0 ? "right" : "left";
       const item = {
         name,
-        count,
+        visited,
+        groupTotal,
         index,
         percent,
         offset,
@@ -776,37 +802,34 @@
       }
     });
 
-    const segments = items.map((item) => `<a class="callout-segment" href="${escapeHtml(item.href)}" aria-label="查看${escapeHtml(item.name)}已到访的 ${item.count} 项">
+    const segments = items.filter((item) => item.visited).map((item) => `<a class="callout-segment" href="${escapeHtml(item.href)}" aria-label="${escapeHtml(item.name)}：已到访 ${item.visited} 项，共 ${item.groupTotal} 项">
       <circle cx="${centerX}" cy="${centerY}" r="30" pathLength="100" fill="none" stroke="${chartColors[item.index % chartColors.length]}" stroke-width="60" stroke-dasharray="${item.percent} ${100 - item.percent}" stroke-dashoffset="${-item.offset}"></circle>
     </a>`).join("");
     const callouts = items.map((item) => {
       const lineEndX = item.side === "right" ? 348 : 172;
       const textX = item.side === "right" ? 354 : 166;
       const anchor = item.side === "right" ? "start" : "end";
+      const stacked = item.name.length > 9;
+      const line = item.visited ? `<polyline points="${item.edgeX.toFixed(1)},${item.edgeY.toFixed(1)} ${item.elbowX.toFixed(1)},${item.labelY.toFixed(1)} ${lineEndX},${item.labelY.toFixed(1)}" stroke="${chartColors[item.index % chartColors.length]}"></polyline>` : "";
       return `<a class="pie-callout" href="${escapeHtml(item.href)}">
-        <polyline points="${item.edgeX.toFixed(1)},${item.edgeY.toFixed(1)} ${item.elbowX.toFixed(1)},${item.labelY.toFixed(1)} ${lineEndX},${item.labelY.toFixed(1)}" stroke="${chartColors[item.index % chartColors.length]}"></polyline>
-        <text x="${textX}" y="${(item.labelY + 3).toFixed(1)}" text-anchor="${anchor}"><tspan>${escapeHtml(item.name)}</tspan><tspan class="callout-count"> ${item.count}</tspan></text>
+        ${line}
+        <text x="${textX}" y="${(item.labelY + (stacked ? -3 : 3)).toFixed(1)}" text-anchor="${anchor}"><tspan>${escapeHtml(item.name)}</tspan><tspan class="callout-count"${stacked ? ` x="${textX}" dy="14"` : ""}> ${item.visited}/${item.groupTotal}</tspan></text>
       </a>`;
     }).join("");
 
     element.innerHTML = `<svg class="category-callout-chart" viewBox="0 0 520 200" role="img" aria-label="${escapeHtml(label)}">
       <g transform="rotate(${-90 + rotationDegrees} ${centerX} ${centerY})">${segments}</g>
       ${callouts}
-    </svg>`;
-    element.setAttribute("aria-label", `${label}：${rows.map(([name, count]) => `${name} ${count}处`).join("，")}`);
+    </svg><div class="distribution-legend compact-category-legend">${distributionLegend(rows, filterKey)}</div>`;
   }
 
-  function renderCategoryChart(visitedUnits) {
-    const counts = new Map();
-    visitedUnits.forEach((unit) => counts.set(unit.category, (counts.get(unit.category) || 0) + 1));
-    const rows = [...counts.entries()].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]));
+  function renderCategoryChart(independent) {
+    const rows = distributionRows(independent, "category").sort((a, b) => b.visited - a.visited || collator.compare(a.name, b.name));
     renderCalloutPie(elements.categoryChart, rows, "category", "类别分布");
   }
 
-  function renderPeriodChart(visitedUnits) {
-    const counts = new Map();
-    visitedUnits.forEach((unit) => counts.set(unit.period, (counts.get(unit.period) || 0) + 1));
-    const rows = [...counts.entries()].sort((a, b) => periodOrder.indexOf(a[0]) - periodOrder.indexOf(b[0]));
+  function renderPeriodChart(independent) {
+    const rows = distributionRows(independent, "period").sort((a, b) => periodOrder.indexOf(a.name) - periodOrder.indexOf(b.name));
     renderDistributionChart(elements.periodChart, rows, "period", "年代分布");
   }
 
@@ -815,8 +838,8 @@
     const visited = independent.filter((unit) => recordFor(unit.id).visited);
     renderTimeline(visited);
     renderBatchChart(independent);
-    renderCategoryChart(visited);
-    renderPeriodChart(visited);
+    renderCategoryChart(independent);
+    renderPeriodChart(independent);
   }
 
   function renderProvinceProgress() {

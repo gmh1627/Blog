@@ -407,6 +407,12 @@ textarea {
   line-height: 1.3;
 }
 
+.distribution-key {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .chart-scroll {
   width: 100%;
   overflow-x: auto;
@@ -569,6 +575,7 @@ textarea {
 
 .distribution-chart {
   min-height: 0;
+  container-type: inline-size;
 }
 
 .distribution-figure {
@@ -688,9 +695,7 @@ textarea {
 }
 
 .distribution-legend-item > span:nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
 }
 
 .distribution-legend-item strong {
@@ -698,6 +703,29 @@ textarea {
   font-family: "Bahnschrift", "Segoe UI", var(--font-sans);
   font-size: 12px;
   font-weight: 650;
+  white-space: nowrap;
+}
+
+.distribution-legend-item small {
+  color: var(--muted);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.compact-category-legend {
+  display: none;
+}
+
+@container (max-width: 470px) {
+  .category-callout-chart { height: 140px; }
+  .category-callout-chart .pie-callout { display: none; }
+  .compact-category-legend { display: grid; grid-template-columns: 1fr; }
+  .distribution-figure .distribution-legend { grid-template-columns: 1fr; }
+}
+
+@container (max-width: 290px) {
+  .distribution-figure .donut-chart { width: 98px; height: 98px; }
+  .distribution-chart .distribution-figure { grid-template-columns: 98px minmax(0, 1fr); }
 }
 
 .distribution-swatch {
@@ -1577,7 +1605,7 @@ footer {
 
   .analytics-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(4, minmax(0, 1fr)) auto;
+    grid-template-rows: auto;
   }
 
   .timeline-panel {

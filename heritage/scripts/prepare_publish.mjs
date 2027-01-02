@@ -20,4 +20,4 @@ if (!records || typeof records !== "object" || Array.isArray(records)) {
 const values = Object.values(records).filter((record) => record && typeof record === "object");
 const visited = values.filter((record) => record.visited);
 const withTime = visited.filter((record) => String(record.time || "").trim());
-console.log(`[国保足迹] 发布前检查：已到访 ${visited.length}，填写时间 ${withTime.length}；个人备注不会公开。`);
+console.log(`[国保足迹] 发布前检查：已到访 ${visited.length}，填写时间 ${withTime.length}。`);

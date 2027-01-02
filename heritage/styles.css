@@ -378,7 +378,6 @@ textarea {
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr)) auto;
   align-items: stretch;
   gap: 12px;
 }
@@ -576,6 +575,8 @@ textarea {
   display: grid;
   grid-template-columns: 142px minmax(0, 1fr);
   align-items: center;
+  max-width: 610px;
+  margin-inline: auto;
   gap: 12px;
 }
 
@@ -692,8 +693,11 @@ textarea {
   line-height: 1.4;
 }
 
-#periodChart .distribution-legend {
-  max-width: 350px;
+@container (min-width: 471px) {
+  #periodChart .distribution-legend {
+    grid-template-columns: repeat(2, max-content);
+    justify-content: space-evenly;
+  }
 }
 
 #periodChart .distribution-legend-item {
@@ -724,7 +728,19 @@ textarea {
   .category-callout-chart { height: 140px; }
   .category-callout-chart .pie-callout { display: none; }
   .compact-category-legend { display: grid; grid-template-columns: 1fr; }
-  .distribution-figure .distribution-legend { grid-template-columns: 1fr; }
+  .distribution-figure .distribution-legend { grid-template-columns: max-content; justify-content: center; }
+}
+
+@media (min-width: 821px) {
+  @container (max-width: 470px) {
+    .distribution-figure { grid-template-columns: 1fr; justify-items: center; gap: 0; }
+    .distribution-figure .donut-chart { width: 140px; height: 140px; }
+    .distribution-figure .distribution-legend {
+      width: 100%;
+      grid-template-columns: repeat(2, max-content);
+      justify-content: space-evenly;
+    }
+  }
 }
 
 @container (max-width: 290px) {
@@ -1609,7 +1625,6 @@ footer {
 
   .analytics-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
   }
 
   .timeline-panel {

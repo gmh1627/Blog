@@ -407,12 +407,6 @@ textarea {
   line-height: 1.3;
 }
 
-.distribution-key {
-  margin-top: 5px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .chart-scroll {
   width: 100%;
   overflow-x: auto;
@@ -696,6 +690,16 @@ textarea {
 
 .distribution-legend-item > span:nth-child(2) {
   line-height: 1.4;
+}
+
+#periodChart .distribution-legend {
+  max-width: 350px;
+}
+
+#periodChart .distribution-legend-item {
+  grid-template-columns: 11px auto auto;
+  justify-content: start;
+  column-gap: 8px;
 }
 
 .distribution-legend-item strong {

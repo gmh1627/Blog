@@ -79,7 +79,6 @@
         <article class="chart-panel">
           <div class="chart-heading">
             <h3>类别</h3>
-            <span class="distribution-key">已到访/总数</span>
           </div>
           <div id="categoryChart" class="distribution-chart" role="group" aria-label="已到访单位类别分布"></div>
         </article>
@@ -87,7 +86,6 @@
         <article class="chart-panel">
           <div class="chart-heading">
             <h3>年代</h3>
-            <span class="distribution-key">已到访/总数</span>
           </div>
           <div id="periodChart" class="distribution-chart" role="group" aria-label="已到访单位年代分布"></div>
         </article>
@@ -113,10 +111,11 @@
         <button type="button" class="active" data-status="visited">已到访</button>
         <button type="button" data-status="unvisited">未到访</button>
       </div>
-      <div class="segmented" id="groupControl" aria-label="分组方式">
-        <button type="button" class="active" data-group="province">按省级行政区</button>
-        <button type="button" data-group="batch">按批次</button>
+      <div class="segmented" id="groupControl" role="group" aria-label="排序方式">
+        <button type="button" class="active" data-group="province">按省市</button>
         <button type="button" data-group="period">按年代</button>
+        <button type="button" data-group="batch">按批次</button>
+        <button type="button" data-group="category">按类别</button>
       </div>
     </section>
 

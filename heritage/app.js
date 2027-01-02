@@ -116,7 +116,7 @@
   const state = {
     query: "",
     status: ["all", "visited", "unvisited"].includes(requestedStatus) ? requestedStatus : "visited",
-    group: ["province", "batch", "period"].includes(requestedGroup) ? requestedGroup : "province",
+    group: ["province", "period", "batch", "category"].includes(requestedGroup) ? requestedGroup : "province",
     batches: requestedBatch >= 1 && requestedBatch <= 8
       ? new Set([requestedBatch])
       : new Set([1, 2, 3, 4, 5, 6, 7, 8]),
@@ -368,6 +368,13 @@
     return unit.city;
   }
 
+  function compareCities(a, b) {
+    if (a === b) return 0;
+    if (a === "跨地级行政区") return 1;
+    if (b === "跨地级行政区") return -1;
+    return collator.compare(a, b);
+  }
+
   function updateCityFilter() {
     if (state.province === "all") {
       state.city = "all";
@@ -385,11 +392,7 @@
       .filter((unit) => unit.province === state.province && unit.city)
       .map(browseCity),
     ])]
-      .sort((a, b) => {
-        if (a === "跨地级行政区") return 1;
-        if (b === "跨地级行政区") return -1;
-        return collator.compare(a, b);
-      });
+      .sort(compareCities);
     if (!cities.includes(state.city)) state.city = "all";
     elements.cityFilter.innerHTML = [
       '<option value="all">全部地级行政区</option>',
@@ -507,19 +510,24 @@
   function sortedFilteredUnits() {
     const result = units.filter(matchesFilters);
     result.sort((a, b) => {
-      if (state.group === "province") {
-        const provinceDifference = provinceOrder.indexOf(a.province) - provinceOrder.indexOf(b.province);
-        if (provinceDifference) return provinceDifference;
-        if (a.batch !== b.batch) return a.batch - b.batch;
-      } else if (state.group === "batch") {
+      if (state.group === "batch") {
         if (a.batch !== b.batch) return a.batch - b.batch;
         const announcementDifference = announcementOrder(a) - announcementOrder(b);
         if (announcementDifference) return announcementDifference;
       } else {
-        const periodDifference = periodOrder.indexOf(a.period) - periodOrder.indexOf(b.period);
-        if (periodDifference) return periodDifference;
+        if (state.group === "period") {
+          const periodDifference = periodOrder.indexOf(a.period) - periodOrder.indexOf(b.period);
+          if (periodDifference) return periodDifference;
+        } else if (state.group === "category") {
+          const categoryDifference = collator.compare(a.category, b.category);
+          if (categoryDifference) return categoryDifference;
+        }
         const provinceDifference = provinceOrder.indexOf(a.province) - provinceOrder.indexOf(b.province);
         if (provinceDifference) return provinceDifference;
+        if (state.group === "province") {
+          const cityDifference = compareCities(browseCity(a), browseCity(b));
+          if (cityDifference) return cityDifference;
+        }
         if (a.batch !== b.batch) return a.batch - b.batch;
       }
       return collator.compare(a.name, b.name);
@@ -711,7 +719,7 @@
   }
 
   function distributionLabel(label, rows) {
-    return `${label}（已到访/总数）：${rows.map(({ name, visited, total }) => `${name} ${visited}/${total}`).join("，")}`;
+    return `${label}：${rows.map(({ name, visited, total }) => `${name} ${visited}/${total}`).join("，")}`;
   }
 
   function renderDistributionChart(element, rows, filterKey, label) {
@@ -861,6 +869,7 @@
   function groupLabel(unit) {
     if (state.group === "province") return unit.province;
     if (state.group === "batch") return `第 ${unit.batch} 批`;
+    if (state.group === "category") return unit.category;
     return unit.period;
   }
 
@@ -973,7 +982,9 @@
 
   function syncGroupButtons() {
     elements.groupControl.querySelectorAll("button").forEach((button) => {
-      button.classList.toggle("active", button.dataset.group === state.group);
+      const active = button.dataset.group === state.group;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
     });
   }
 
